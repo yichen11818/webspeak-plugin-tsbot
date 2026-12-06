@@ -19,8 +19,8 @@
     }
   },
   "package": {
-    "ref": "f4da07e7ecd210ded9403a72a71a7c590abaf82f",
+    "ref": "8ec52512c9709911b6a7ba319bbd6a1ef513caf4",
     "path": "packages/webspeak-tsbot.wplugin",
-    "sha256": "d0688a9647c9af8faac34af78c079f0773edfd1900a4bb984e5914c8152995f0"
+    "sha256": "9cbaa081e8bd6989804b68a8200cab42f53d4aef6099b1878278ed4f91510802"
   }
 }
