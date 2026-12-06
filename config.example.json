@@ -1,0 +1,23 @@
+{
+  "_comment": "WebSpeak 后台字段与 activate() 参数映射：页面「私密配置 / serverConfig」对应后端 activate({ config })；页面「公开配置 / config」对应后端 activate({ publicConfig }) 及浏览器 window.webspeak.config。本文件仅作文档参考，不打入 .wplugin 包。",
+  "serverConfig": {
+    "baseUrl": "http://127.0.0.1:8009",
+    "baseUrlByTarget": {},
+    "baseUrlByScope": {},
+    "apiToken": "",
+    "requestTimeoutMs": 12000,
+    "maxResponseBytes": 4194304,
+    "maxRequestBytes": 262144,
+    "maxCoverBytes": 2097152,
+    "coverAllowedHosts": []
+  },
+  "config": {
+    "controlPolicy": "everyone",
+    "allowAudioFx": true,
+    "allowPersonalNetease": true,
+    "coverProxyEnabled": true,
+    "webUiUrl": "",
+    "rateLimitPerMinute": 240,
+    "locale": "auto"
+  }
+}

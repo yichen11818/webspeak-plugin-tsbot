@@ -1,0 +1,19 @@
+{
+  "apiVersion": 2,
+  "id": "community.webspeak-tsbot",
+  "name": "TSBot Music WebUI",
+  "version": "1.0.0",
+  "author": "yichen11818",
+  "license": "MIT",
+  "description": "将 TSBot (NeteaseTSBot) v1.2.0 控制台与全景播放页嵌入 WebSpeak（网易云 / QQ 音乐 / B 站，5 套播放布局、氛围工坊、16 套主题与输出音效）。启用前请在后台私密配置 serverConfig 中填写 {\"baseUrl\":\"http://127.0.0.1:8009\"}；公开配置可选 controlPolicy（everyone/host/readonly）、allowAudioFx、coverProxyEnabled、webUiUrl 等。",
+  "scopes": [
+    "server",
+    "instance"
+  ],
+  "client": {
+    "entry": "client/index.html"
+  },
+  "server": {
+    "entry": "server/main.mjs"
+  }
+}

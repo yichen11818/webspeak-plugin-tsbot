@@ -1,0 +1,183 @@
+const READ_EXACT = new Set([
+  '/voice/status',
+  '/voice/fx',
+  '/queue',
+  '/history',
+  '/search',
+  '/playlist/detail',
+  '/netease/song/url',
+  '/netease/search/suggest',
+  '/netease/search/hot',
+  '/netease/search/default',
+  '/netease/playlist/categories',
+  '/netease/playlist/hot',
+  '/netease/playlist/top',
+  '/netease/playlist/highquality',
+  '/netease/recommend/playlists',
+  '/bilibili/search/videos',
+  '/bilibili/video/pages',
+  '/bilibili/collections/resolve',
+  '/qqmusic/search',
+  '/qqmusic/search/songs',
+  '/qqmusic/user/info',
+  '/qqmusic/user/playlists'
+]);
+
+const PERSONAL_NETEASE_EXACT = new Set([
+  '/netease/qr/key',
+  '/netease/qr/create',
+  '/netease/qr/check',
+  '/netease/account',
+  '/netease/likelist',
+  '/netease/likes',
+  '/netease/playlists'
+]);
+
+const WRITE_POST_EXACT = new Set([
+  '/voice/play',
+  '/voice/pause',
+  '/voice/stop',
+  '/voice/next',
+  '/voice/skip',
+  '/voice/previous',
+  '/voice/seek',
+  '/voice/shuffle',
+  '/voice/repeat',
+  '/queue',
+  '/queue/netease',
+  '/queue/qqmusic',
+  '/queue/bilibili',
+  '/queue/bilibili/collection',
+  '/queue/reorder'
+]);
+
+function hasUnsafePathSegments(rawPathname) {
+  if (typeof rawPathname !== 'string' || !rawPathname.startsWith('/')) return true;
+  if (rawPathname.includes('\\') || rawPathname.includes('\0') || rawPathname.includes('//')) return true;
+  for (const segment of rawPathname.split('/')) {
+    if (segment === '.' || segment === '..') return true;
+    try {
+      const decoded = decodeURIComponent(segment);
+      if (decoded.includes('/') || decoded.includes('\\') || decoded.includes('\0') || decoded === '.' || decoded === '..') {
+        return true;
+      }
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isAdminDenied(pathname) {
+  return (
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/') ||
+    pathname === '/auth/login' ||
+    pathname === '/auth/change-password' ||
+    pathname === '/auth/logout' ||
+    pathname === '/qqmusic/login' ||
+    pathname.startsWith('/qqmusic/login/') ||
+    pathname === '/external' ||
+    pathname.startsWith('/external/')
+  );
+}
+
+export function classifyRoute(method, rawPathname, cfg = {}) {
+  const upperMethod = String(method || 'GET').toUpperCase();
+  if (hasUnsafePathSegments(rawPathname)) {
+    return { action: 'invalid', status: 400, code: 'INVALID_PATH', message: 'Invalid request path' };
+  }
+
+  const pathname = rawPathname.length > 1 ? rawPathname.replace(/\/+$/, '') : '/';
+
+  if (isAdminDenied(pathname)) {
+    return {
+      action: 'deny',
+      status: 403,
+      code: 'ADMIN_DISABLED',
+      message: '管理与账号配置接口已在插件内禁用，请使用 TSBot 独立管理页面操作。'
+    };
+  }
+
+  if (pathname === '/auth/status') {
+    if (upperMethod === 'GET' || upperMethod === 'HEAD') {
+      return { action: 'synthetic-auth', requiresControl: false, forwardNeteaseCookie: false };
+    }
+    return { action: 'deny', status: 405, code: 'METHOD_NOT_ALLOWED', message: 'Method not allowed' };
+  }
+
+  if (pathname === '/config/public') {
+    if (upperMethod === 'GET' || upperMethod === 'HEAD') {
+      return { action: 'public-config', requiresControl: false, forwardNeteaseCookie: false };
+    }
+    return { action: 'deny', status: 403, code: 'ADMIN_DISABLED', message: 'Configuration writes are disabled' };
+  }
+
+  if (pathname.startsWith('/assets/')) {
+    if (upperMethod !== 'GET' && upperMethod !== 'HEAD') {
+      return { action: 'deny', status: 403, code: 'ADMIN_DISABLED', message: 'Asset writes are disabled' };
+    }
+    if (/^\/assets\/[A-Za-z0-9._-]{1,80}$/.test(pathname)) {
+      return { action: 'asset', requiresControl: false, forwardNeteaseCookie: false };
+    }
+    return { action: 'deny', status: 400, code: 'INVALID_ASSET_KEY', message: 'Invalid asset key' };
+  }
+
+  if (upperMethod === 'GET' || upperMethod === 'HEAD') {
+    if (READ_EXACT.has(pathname)) {
+      return { action: 'proxy', requiresControl: false, forwardNeteaseCookie: false };
+    }
+    if (PERSONAL_NETEASE_EXACT.has(pathname)) {
+      if (cfg.allowPersonalNetease === false) {
+        return { action: 'deny', status: 403, code: 'PERSONAL_NETEASE_DISABLED', message: 'Personal Netease login is disabled' };
+      }
+      return { action: 'proxy', requiresControl: false, forwardNeteaseCookie: true };
+    }
+    if (
+      /^\/lyrics\/[0-9]+$/.test(pathname) ||
+      /^\/netease\/playlist\/[0-9]+\/detail$/.test(pathname) ||
+      /^\/netease\/song\/[0-9]+\/lyric$/.test(pathname) ||
+      /^\/qqmusic\/song\/[A-Za-z0-9_-]+\/(?:url|lyric)$/.test(pathname) ||
+      /^\/qqmusic\/playlist\/[A-Za-z0-9_-]+(?:\/(?:songs|name))?$/.test(pathname) ||
+      /^\/qqmusic\/album\/[A-Za-z0-9_-]+(?:\/(?:name|cover))?$/.test(pathname) ||
+      /^\/qqmusic\/singer\/[A-Za-z0-9_-]+$/.test(pathname) ||
+      /^\/qqmusic\/mv\/[A-Za-z0-9_-]+$/.test(pathname)
+    ) {
+      return { action: 'proxy', requiresControl: false, forwardNeteaseCookie: false };
+    }
+    return { action: 'deny', status: 404, code: 'ROUTE_NOT_ALLOWED', message: 'Route not allowed' };
+  }
+
+  if (upperMethod === 'PUT') {
+    if (pathname === '/voice/volume') {
+      return { action: 'proxy', requiresControl: true, forwardNeteaseCookie: false };
+    }
+    if (pathname === '/voice/fx') {
+      if (cfg.allowAudioFx === false) {
+        return { action: 'deny', status: 403, code: 'AUDIO_FX_DISABLED', message: 'Audio effects are disabled in plugin settings' };
+      }
+      return { action: 'proxy', requiresControl: true, forwardNeteaseCookie: false };
+    }
+    return { action: 'deny', status: 404, code: 'ROUTE_NOT_ALLOWED', message: 'Route not allowed' };
+  }
+
+  if (upperMethod === 'POST') {
+    if (
+      WRITE_POST_EXACT.has(pathname) ||
+      /^\/queue\/[0-9]+\/play$/.test(pathname) ||
+      /^\/history\/[0-9]+\/replay$/.test(pathname)
+    ) {
+      return { action: 'proxy', requiresControl: true, forwardNeteaseCookie: false };
+    }
+    return { action: 'deny', status: 404, code: 'ROUTE_NOT_ALLOWED', message: 'Route not allowed' };
+  }
+
+  if (upperMethod === 'DELETE') {
+    if (pathname === '/queue' || /^\/queue\/[0-9]+$/.test(pathname)) {
+      return { action: 'proxy', requiresControl: true, forwardNeteaseCookie: false };
+    }
+    return { action: 'deny', status: 404, code: 'ROUTE_NOT_ALLOWED', message: 'Route not allowed' };
+  }
+
+  return { action: 'deny', status: 405, code: 'METHOD_NOT_ALLOWED', message: 'Method not allowed' };
+}

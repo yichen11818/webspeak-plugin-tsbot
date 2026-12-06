@@ -1,0 +1,18 @@
+# WebSpeak 与 TSBot 公网反向代理示例（Caddy v2）
+# 注意：插件必须使用独立于 WebSpeak 主站的 HTTPS 源！
+
+voice.example.com {
+    reverse_proxy 127.0.0.1:3040
+}
+
+apps.example.com {
+    reverse_proxy 127.0.0.1:3042 {
+        flush_interval -1
+    }
+}
+
+# 可选：TSBot 独立管理后台（仅供管理员设置 TS 连接与平台账号）
+# 若配入插件公开配置 webUiUrl，普通用户可在「插件信息」页看到直达入口。
+music-admin.example.com {
+    reverse_proxy 127.0.0.1:8080
+}

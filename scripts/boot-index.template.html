@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- TS_ASSET_PRELOAD -->
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="same-origin" />
+  <title>TSBot Music</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <meta name="color-scheme" content="light dark" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f7fb;
+      --card: #ffffff;
+      --ink: #111827;
+      --muted: #526071;
+      --line: #e1e6ef;
+      --accent: #2563eb;
+      --accent-soft: #ecf3ff;
+      --warn-bg: #fff7ed;
+      --warn-ink: #9a3412;
+      --warn-line: #fed7aa;
+      --ok: #15803d;
+      --code: #f1f5f9;
+    }
+    html[data-theme="dark"] {
+      --bg: #0d1015;
+      --card: #151922;
+      --ink: #f1f5f9;
+      --muted: #9aa5b6;
+      --line: #2e3646;
+      --accent: #60a5fa;
+      --accent-soft: #18253b;
+      --warn-bg: #2a1810;
+      --warn-ink: #fdba74;
+      --warn-line: #5b2c17;
+      --ok: #4ade80;
+      --code: #1f2532;
+    }
+    @media (prefers-color-scheme: dark) {
+      html:not([data-theme]) {
+        --bg: #0d1015;
+        --card: #151922;
+        --ink: #f1f5f9;
+        --muted: #9aa5b6;
+        --line: #2e3646;
+        --accent: #60a5fa;
+        --accent-soft: #18253b;
+        --warn-bg: #2a1810;
+        --warn-ink: #fdba74;
+        --warn-line: #5b2c17;
+        --ok: #4ade80;
+        --code: #1f2532;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    }
+    .boot-shell {
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    .boot-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 18px;
+      border-radius: 14px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      font-size: 14px;
+      font-weight: 600;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 0.4; transform: scale(0.9); }
+      50% { opacity: 1; transform: scale(1.1); }
+    }
+    body.guide {
+      display: grid;
+      place-items: start center;
+      padding: 28px 18px 44px;
+    }
+    .wrap {
+      width: min(720px, 100%);
+      display: grid;
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 22px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.06);
+    }
+    .hdr {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .hdr img { width: 38px; height: 38px; border-radius: 10px; }
+    .hdr h1 { margin: 0; font-size: 18px; }
+    .hdr p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+    .alert {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--warn-bg);
+      color: var(--warn-ink);
+      border: 1px solid var(--warn-line);
+      font-size: 13px;
+      line-height: 1.6;
+      margin-bottom: 16px;
+    }
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      margin: 14px 0 6px;
+    }
+    pre {
+      margin: 6px 0 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--code);
+      border: 1px solid var(--line);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+    ol {
+      margin: 6px 0 0;
+      padding-left: 20px;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.75;
+    }
+    code {
+      background: var(--code);
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-size: 12px;
+    }
+    .status-line {
+      margin-top: 14px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .status-line.ok {
+      color: var(--ok);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="boot-shell">
+      <div class="boot-badge">
+        <span class="dot"></span>
+        <span id="boot-status">正在连接 TSBot 插件…</span>
+      </div>
+    </div>
+  </div>
+  <script type="module">
+    const VUE_ENTRY = '<!-- TS_VUE_ENTRY -->';
+    const VUE_STYLE = '<!-- TS_VUE_STYLE -->';
+    const STATUS_TIMEOUT_MS = 3500;
+    let vueLoaded = false;
+
+    function isEn(ctx) {
+      return String(ctx?.language || navigator.language || '').toLowerCase().startsWith('en');
+    }
+
+    function applyTheme(theme) {
+      const normalized = theme === 'dark' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = normalized;
+      document.documentElement.style.colorScheme = normalized;
+    }
+
+    function issueMessage(status, en) {
+      const issues = Array.isArray(status?.issues) ? status.issues : [];
+      if (issues.includes('invalid_base_url')) {
+        return en ? 'serverConfig.baseUrl is invalid. Must be a valid http:// or https:// TSBot backend URL.'
+                  : '私密配置 serverConfig.baseUrl 格式无效，请填写有效的 http:// 或 https:// TSBot 后端地址。';
+      }
+      if (issues.includes('unmapped_target')) {
+        return en ? 'No TSBot instance matched this TeamSpeak server target. Check baseUrl or baseUrlByTarget.'
+                  : '当前连接的 TeamSpeak 服务器未匹配到 TSBot 实例，请检查 baseUrl 或 baseUrlByTarget 映射。';
+      }
+      if (issues.includes('status_unreachable')) {
+        return en ? 'Could not reach the TSBot plugin backend. Check plugin runtime status and origin settings.'
+                  : '暂未连接到插件后端，请检查 WebSpeak 插件运行状态及独立源配置。';
+      }
+      return en ? 'Plugin serverConfig.baseUrl is not configured yet.'
+                : '尚未在 WebSpeak 后台配置 TSBot 后端地址（serverConfig.baseUrl）。';
+    }
+
+    function renderGuide(status, ctx) {
+      const en = isEn(ctx);
+      document.body.className = 'guide';
+      const defaultUrl = status?.defaultBaseUrl || 'http://127.0.0.1:8009';
+      const msg = issueMessage(status, en);
+      document.body.innerHTML = `
+        <div class="wrap">
+          <div class="card">
+            <div class="hdr">
+              <img src="./favicon.svg" alt="TSBot" />
+              <div>
+                <h1>${en ? 'TSBot Music WebUI — Setup Required' : 'TSBot 音乐控制台 — 等待后台配置'}</h1>
+                <p>community.webspeak-tsbot · WebSpeak API v2</p>
+              </div>
+            </div>
+            <div class="alert" id="guide-alert">${msg}</div>
+            <ol>
+              <li>${en ? 'Open WebSpeak Admin → Plugins → TSBot Music WebUI → Configure.' : '登录 WebSpeak 管理后台 → 插件管理 → TSBot Music WebUI → 高级配置。'}</li>
+              <li>${en ? 'In Private Config (<code>serverConfig</code>), set <code>baseUrl</code> to the internal address where WebSpeak backend can reach TSBot:' : '在「私密配置」（对应 <code>serverConfig</code>）填写 WebSpeak 后端可访问的 TSBot 地址：'}</li>
+            </ol>
+            <div class="section-title">${en ? 'Private Config (serverConfig)' : '私密配置示例（serverConfig）'}</div>
+            <pre>{\n  "baseUrl": "${defaultUrl}",\n  "apiToken": ""\n}</pre>
+            <div class="section-title">${en ? 'Public Config (config, optional)' : '公开配置示例（config，可选）'}</div>
+            <pre>{\n  "controlPolicy": "everyone",\n  "allowAudioFx": true,\n  "coverProxyEnabled": true\n}</pre>
+            <div class="status-line" id="guide-status">${en ? 'Waiting for administrator configuration (auto-checking every 3s)…' : '等待管理员保存配置，生效后将自动进入播放界面（每 3 秒检测一次）…'}</div>
+          </div>
+        </div>`;
+    }
+
+    function applyVueStyle() {
+      if (!VUE_STYLE || document.querySelector(`link[rel="stylesheet"][href="${VUE_STYLE}"]`)) {
+        return Promise.resolve();
+      }
+      return new Promise((resolve) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = VUE_STYLE;
+        link.onload = () => resolve();
+        link.onerror = () => resolve();
+        document.head.appendChild(link);
+      });
+    }
+
+    async function loadWebUi() {
+      if (vueLoaded) return;
+      vueLoaded = true;
+      document.body.className = '';
+      if (!document.getElementById('app')) {
+        document.body.innerHTML = '<div id="app"></div>';
+      }
+      await applyVueStyle();
+      await import(VUE_ENTRY);
+    }
+
+    async function readStatus(context) {
+      if (!context?.serverUrl) throw new Error('NO_SERVER');
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), STATUS_TIMEOUT_MS);
+      const hostSignal = window.webspeak?.signal;
+      const onHostAbort = () => controller.abort();
+      if (hostSignal) {
+        if (hostSignal.aborted) controller.abort();
+        else hostSignal.addEventListener('abort', onHostAbort, { once: true });
+      }
+      try {
+        const resp = await fetch(context.serverUrl.replace(/\/+$/, '') + '/api/webspeak/status', {
+          headers: { accept: 'application/json' },
+          signal: controller.signal
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data?.error?.code || 'STATUS_FAILED');
+        return data;
+      } finally {
+        clearTimeout(timer);
+        hostSignal?.removeEventListener?.('abort', onHostAbort);
+      }
+    }
+
+    function watchUntilReady(initialContext) {
+      const en = isEn(initialContext);
+      const timer = setInterval(async () => {
+        try {
+          const ctx = window.webspeak?.getContext?.() || initialContext;
+          const next = await readStatus(ctx);
+          if (next.configured) {
+            clearInterval(timer);
+            const st = document.getElementById('guide-status');
+            if (st) {
+              st.className = 'status-line ok';
+              st.textContent = en ? 'Configuration active. Launching TSBot…' : '配置已生效，正在进入播放界面…';
+            }
+            await loadWebUi();
+          } else {
+            const alertEl = document.getElementById('guide-alert');
+            if (alertEl) alertEl.textContent = issueMessage(next, en);
+          }
+        } catch {
+          // Wait quietly until backend is reachable
+        }
+      }, 3000);
+      window.webspeak?.signal?.addEventListener('abort', () => clearInterval(timer), { once: true });
+    }
+
+    async function boot() {
+      if (!window.webspeak?.ready) {
+        applyTheme(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        renderGuide({ issues: ['missing_base_url'], defaultBaseUrl: 'http://127.0.0.1:8009' }, null);
+        return;
+      }
+      const context = await window.webspeak.ready;
+      applyTheme(context.theme);
+      window.webspeak.onContextChange?.((next) => applyTheme(next.theme));
+      const label = document.getElementById('boot-status');
+      if (label) {
+        label.textContent = isEn(context) ? 'Checking TSBot connection…' : '正在检查 TSBot 连接状态…';
+      }
+      let status;
+      try {
+        status = await readStatus(context);
+      } catch {
+        renderGuide({ issues: ['status_unreachable'], defaultBaseUrl: 'http://127.0.0.1:8009' }, context);
+        watchUntilReady(context);
+        return;
+      }
+      if (status.configured) {
+        try {
+          await loadWebUi();
+        } catch {
+          if (label) label.textContent = isEn(context) ? 'Failed to load WebUI. Please reload.' : '界面加载失败，请刷新重试。';
+        }
+        return;
+      }
+      renderGuide(status, context);
+      watchUntilReady(context);
+    }
+
+    boot();
+  </script>
+</body>
+</html>

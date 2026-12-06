@@ -1,0 +1,8 @@
+node_modules/
+webui/node_modules/
+webui/dist/
+.DS_Store
+*.log
+deploy/tsbot.env
+deploy/data/
+deploy/logs/
