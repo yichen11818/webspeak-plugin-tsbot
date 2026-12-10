@@ -1,6 +1,6 @@
 import { normalizeTarget } from './util.mjs';
 
-export const PLUGIN_VERSION = '1.1.0';
+export const PLUGIN_VERSION = '1.1.1';
 export const DEFAULT_BASE_URL_HINT = 'http://127.0.0.1:8009';
 export const DEFAULT_COVER_HOST_SUFFIXES = Object.freeze([
   'music.126.net',
@@ -172,6 +172,7 @@ export function statusView(cfg, wsContext, roomInfo) {
     allowAudioFx: cfg.allowAudioFx,
     allowPersonalNetease: cfg.allowPersonalNetease,
     coverProxyEnabled: cfg.coverProxyEnabled,
+    coverAllowedHosts: cfg.coverAllowedHosts.length ? [...cfg.coverAllowedHosts] : [...DEFAULT_COVER_HOST_SUFFIXES],
     webUiUrl: cfg.webUiUrl,
     locale: cfg.locale,
     defaultBaseUrl: DEFAULT_BASE_URL_HINT,

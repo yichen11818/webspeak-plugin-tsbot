@@ -606,7 +606,7 @@ async function updateProjectMetadata({ pluginVersion, upstreamMeta }) {
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
   manifest.version = pluginVersion;
   manifest.description = manifest.description.replace(
-    /NeteaseTSBot\)\s+[0-9A-Za-z._@+-]+/,
+    /NeteaseTSBot\)\s+[0-9A-Za-z._@+/-]+/,
     `NeteaseTSBot) ${upstreamMeta.version}`
   );
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
@@ -618,7 +618,7 @@ async function updateProjectMetadata({ pluginVersion, upstreamMeta }) {
 
   let readme = (await readFile(readmePath, 'utf8')).replace(/\r\n/g, '\n');
   readme = readme.replace(
-    /NeteaseTSBot \(TSBot\) [0-9A-Za-z._@+-]+ 控制台/,
+    /NeteaseTSBot \(TSBot\) [0-9A-Za-z._@+/-]+ 控制台/,
     `NeteaseTSBot (TSBot) ${upstreamMeta.version} 控制台`
   );
   readme = readme.replace(
@@ -687,10 +687,7 @@ async function main() {
       syncedAt: new Date().toISOString()
     };
 
-    const webChanged =
-      !prevMeta ||
-      prevMeta.webContentHash !== webContentHash ||
-      (Boolean(upstreamMeta.webTreeSha) && Boolean(prevMeta.webTreeSha) && prevMeta.webTreeSha !== upstreamMeta.webTreeSha);
+    const webChanged = !prevMeta || prevMeta.webContentHash !== webContentHash;
 
     const shouldSync = opts.force || webChanged;
     const effectiveBump = opts.bump || (shouldSync ? 'patch' : 'none');

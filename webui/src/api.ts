@@ -46,11 +46,39 @@ function buildHeaders(extraHeaders?: Record<string, string>, contentType?: strin
   return headers
 }
 
+function looksLikeHtml(text: string): boolean {
+  const sample = text.trimStart().slice(0, 512).toLowerCase()
+  return (
+    sample.startsWith('<!doctype html') ||
+    sample.startsWith('<html') ||
+    sample.includes('<html') ||
+    sample.includes('<head>') ||
+    sample.includes('<body') ||
+    sample.includes('<title>')
+  )
+}
+
+function humanizeHtmlHttpError(status: number): string {
+  switch (status) {
+    case 413:
+      return '请求体积超出反向代理上限（HTTP 413）'
+    case 502:
+    case 503:
+      return `后端服务暂时不可用（HTTP ${status}）`
+    case 504:
+      return '请求处理超时，请稍后重试（HTTP 504）'
+    default:
+      return status > 0 ? `服务返回错误页面（HTTP ${status}）` : '网络请求失败'
+  }
+}
+
 function parseErrorMessage(text: string, status: number): string {
   let msg = (text || '').trim()
+  let parsedJson = false
   try {
     const obj = JSON.parse(text)
     if (obj && typeof obj === 'object') {
+      parsedJson = true
       const anyObj = obj as any
       const detail = anyObj?.detail
       const message = anyObj?.message
@@ -68,6 +96,9 @@ function parseErrorMessage(text: string, status: number): string {
       }
     }
   } catch {
+  }
+  if (!parsedJson && msg && looksLikeHtml(msg)) {
+    return humanizeHtmlHttpError(status)
   }
   if (!msg) {
     msg = `HTTP ${status}`

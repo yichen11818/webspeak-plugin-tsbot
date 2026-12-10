@@ -14,17 +14,18 @@ services:
       - webspeak-data:/data
 
   voice-service:
-    image: ${TSBOT_IMAGE_REGISTRY:-docker.io}/${TSBOT_IMAGE_NAMESPACE:-yumi118}/${TSBOT_IMAGE_REPO:-neteasetsbot}-voice-service:${TSBOT_IMAGE_TAG:-v1.2.0}
+    image: ${TSBOT_IMAGE_REGISTRY:-docker.io}/${TSBOT_IMAGE_NAMESPACE:-yumi118}/${TSBOT_IMAGE_REPO:-neteasetsbot}-voice-service:${TSBOT_IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file:
       - tsbot.env
     volumes:
       - ./logs:/app/logs
       - ./data:/app/data
+      - ./music:/app/music:ro
       - voicetmp:/app/tmp
 
   backend:
-    image: ${TSBOT_IMAGE_REGISTRY:-docker.io}/${TSBOT_IMAGE_NAMESPACE:-yumi118}/${TSBOT_IMAGE_REPO:-neteasetsbot}-backend:${TSBOT_IMAGE_TAG:-v1.2.0}
+    image: ${TSBOT_IMAGE_REGISTRY:-docker.io}/${TSBOT_IMAGE_NAMESPACE:-yumi118}/${TSBOT_IMAGE_REPO:-neteasetsbot}-backend:${TSBOT_IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file:
       - tsbot.env
@@ -32,6 +33,7 @@ services:
       TSBOT_HOST: 0.0.0.0
       TSBOT_PORT: 8009
       TSBOT_VOICE_GRPC_ADDR: voice-service:50051
+      TSBOT_LOCAL_MUSIC_DIR: /app/music
       DATABASE_URL: sqlite:///./data/tsbot.db
     depends_on:
       - voice-service
@@ -43,10 +45,11 @@ services:
     volumes:
       - ./logs:/app/logs
       - ./data:/app/data
+      - ./music:/app/music:ro
       - voicetmp:/app/tmp
 
   tsbot-web:
-    image: ${TSBOT_IMAGE_REGISTRY:-docker.io}/${TSBOT_IMAGE_NAMESPACE:-yumi118}/${TSBOT_IMAGE_REPO:-neteasetsbot}-web:${TSBOT_IMAGE_TAG:-v1.2.0}
+    image: ${TSBOT_IMAGE_REGISTRY:-docker.io}/${TSBOT_IMAGE_NAMESPACE:-yumi118}/${TSBOT_IMAGE_REPO:-neteasetsbot}-web:${TSBOT_IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
       - backend
@@ -56,7 +59,7 @@ services:
   # 可选：如果还未部署 NeteaseCloudMusicApi，可使用 --profile netease 一并启动
   netease-api:
     profiles: ["netease"]
-    image: ${NCM_API_IMAGE:-binaryify/neteasecloudmusicapi:latest}
+    image: ${NCM_API_IMAGE:-binaryify/netease_cloud_music_api:latest}
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"

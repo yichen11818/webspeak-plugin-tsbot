@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       upstream_ref:
-        description: 'Upstream yichen11818/NeteaseTSBot branch, tag, or commit SHA'
+        description: 'Upstream yichen11818/NeteaseTSBot branch, tag, or full 40-char commit SHA'
         required: false
         default: 'main'
         type: string

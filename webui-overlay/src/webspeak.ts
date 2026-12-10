@@ -66,7 +66,7 @@ let themeListener: ((theme: 'light' | 'dark') => void) | null = null
 let languageListener: ((language: string) => void) | null = null
 let unsubscribeContext: (() => void) | null = null
 
-const COVER_HOST_SUFFIXES = [
+const DEFAULT_COVER_HOST_SUFFIXES = [
   'music.126.net',
   'hdslb.com',
   'y.qq.com',
@@ -75,6 +75,7 @@ const COVER_HOST_SUFFIXES = [
   'ytimg.com',
   'ggpht.com',
 ]
+let activeCoverHostSuffixes: string[] = [...DEFAULT_COVER_HOST_SUFFIXES]
 
 export function scopedKey(key: string): string {
   return key.startsWith(STORAGE_PREFIX) ? key : `${STORAGE_PREFIX}${key}`
@@ -171,6 +172,15 @@ export async function refreshWebSpeakStatus(): Promise<void> {
     wsPluginState.allowAudioFx = data.allowAudioFx !== false
     wsPluginState.allowPersonalNetease = data.allowPersonalNetease !== false
     wsPluginState.coverProxyEnabled = data.coverProxyEnabled !== false
+    if (Array.isArray(data.coverAllowedHosts) && data.coverAllowedHosts.length > 0) {
+      const normalized = data.coverAllowedHosts
+        .filter((h: unknown): h is string => typeof h === 'string')
+        .map((h: string) => h.trim().toLowerCase().replace(/^\.+|\.+$/g, ''))
+        .filter(Boolean)
+      if (normalized.length > 0) {
+        activeCoverHostSuffixes = normalized
+      }
+    }
     wsPluginState.webUiUrl = typeof data.webUiUrl === 'string' ? data.webUiUrl : ''
     if (data.locale === 'zh' || data.locale === 'en' || data.locale === 'auto') {
       wsPluginState.configLocale = data.locale
@@ -233,7 +243,7 @@ export function proxyCoverUrl(normalizedUrl: string): string {
       return normalizedUrl
     }
     const host = parsed.hostname.toLowerCase()
-    const allowed = COVER_HOST_SUFFIXES.some((suffix) => host === suffix || host.endsWith(`.${suffix}`))
+    const allowed = activeCoverHostSuffixes.some((suffix) => host === suffix || host.endsWith(`.${suffix}`))
     if (!allowed) {
       return normalizedUrl
     }
