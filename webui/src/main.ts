@@ -4,6 +4,7 @@ import { logger } from './utils/logger'
 import { loadAppBranding } from './appConfig'
 import { initializeTheme } from './theme'
 import { applyPlayerSkin, getInitialPlayerSkin } from './playerSkin'
+import { initI18n } from './i18n'
 import StartupError from './components/StartupError.vue'
 import { initWebSpeakBridge } from './webspeak'
 import type { ServerEntry } from './servers'
@@ -12,6 +13,7 @@ logger.info('TSBot WebSpeak Plugin UI starting...')
 
 async function start(): Promise<void> {
   await initWebSpeakBridge()
+  initI18n()
   initializeTheme()
   applyPlayerSkin(getInitialPlayerSkin())
   await loadAppBranding()

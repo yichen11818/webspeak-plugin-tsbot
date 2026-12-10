@@ -112,6 +112,22 @@ export async function forwardApi(req, res, { upstreamBase, upstreamPath, search,
       }
       if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
       data.audio_fx_admin_only = Boolean(data.audio_fx_admin_only || !cfg.allowAudioFx);
+      if (data.features && typeof data.features === 'object' && !Array.isArray(data.features)) {
+        data.features.upload_media_enabled = false;
+      }
+      replyJson(res, data, upstreamResponse.status);
+      return;
+    }
+
+    if (route.action === 'public-features' && upstreamResponse.status >= 200 && upstreamResponse.status < 300) {
+      let data = {};
+      try {
+        data = JSON.parse(payload.toString('utf8'));
+      } catch {
+        data = {};
+      }
+      if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
+      data.upload_media_enabled = false;
       replyJson(res, data, upstreamResponse.status);
       return;
     }

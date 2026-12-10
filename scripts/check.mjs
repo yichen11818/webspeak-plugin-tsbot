@@ -5,6 +5,7 @@ import { readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PLUGIN_VERSION } from '../server/config.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
@@ -18,6 +19,7 @@ const requireMetadata = process.argv.includes('--require-metadata');
 assert.equal(manifest.apiVersion, 2);
 assert.equal(manifest.permissions, undefined, 'API v2 manifests must not define permissions');
 assert.equal(manifest.version, pkg.version, 'manifest.version and package.json.version must match');
+assert.equal(PLUGIN_VERSION, manifest.version, 'server/config.mjs PLUGIN_VERSION and manifest.version must match');
 assert.equal(manifest.server?.entry, 'server/main.mjs');
 assert.deepEqual(pack.manifest, manifest, 'Package manifest differs from root manifest.json');
 assert.ok(pack.files[manifest.client.entry], 'Missing client entry in package');

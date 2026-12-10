@@ -1,0 +1,182 @@
+name: Sync Upstream NeteaseTSBot WebUI
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  repository_dispatch:
+    types: [neteasetsbot-updated]
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: 'Upstream yichen11818/NeteaseTSBot branch, tag, or commit SHA'
+        required: false
+        default: 'main'
+        type: string
+      bump:
+        description: 'Plugin semver bump mode'
+        required: false
+        default: 'patch'
+        type: choice
+        options:
+          - patch
+          - minor
+          - none
+      create_release:
+        description: 'Create GitHub Release with .wplugin and plugin.json when version changes'
+        required: false
+        default: true
+        type: boolean
+      force:
+        description: 'Force sync even when upstream web/ content hash is unchanged'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream-tsbot
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve sync parameters
+        id: params
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_REF: ${{ inputs.upstream_ref }}
+          INPUT_BUMP: ${{ inputs.bump }}
+          INPUT_CREATE_RELEASE: ${{ inputs.create_release }}
+          INPUT_FORCE: ${{ inputs.force }}
+          DISPATCH_REF: ${{ github.event.client_payload.ref }}
+          DISPATCH_BUMP: ${{ github.event.client_payload.bump }}
+          DISPATCH_CREATE_RELEASE: ${{ github.event.client_payload.create_release }}
+          DISPATCH_FORCE: ${{ github.event.client_payload.force }}
+          CURRENT_REF_NAME: ${{ github.ref_name }}
+        run: |
+          UPSTREAM_REF="${INPUT_REF:-${DISPATCH_REF:-main}}"
+          BUMP="${INPUT_BUMP:-${DISPATCH_BUMP:-patch}}"
+          CREATE_RELEASE="${INPUT_CREATE_RELEASE:-${DISPATCH_CREATE_RELEASE:-true}}"
+          FORCE="${INPUT_FORCE:-${DISPATCH_FORCE:-false}}"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TARGET_BRANCH="$CURRENT_REF_NAME"
+          else
+            TARGET_BRANCH="main"
+          fi
+          echo "upstream_ref=$UPSTREAM_REF" >> "$GITHUB_OUTPUT"
+          echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
+          echo "create_release=$CREATE_RELEASE" >> "$GITHUB_OUTPUT"
+          echo "force=$FORCE" >> "$GITHUB_OUTPUT"
+          echo "target_branch=$TARGET_BRANCH" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout webspeak-plugin-tsbot
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.params.outputs.target_branch }}
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Checkout upstream yichen11818/NeteaseTSBot into /tmp/neteasetsbot
+        env:
+          UPSTREAM_REF: ${{ steps.params.outputs.upstream_ref }}
+        run: |
+          rm -rf /tmp/neteasetsbot
+          git init /tmp/neteasetsbot
+          git -C /tmp/neteasetsbot remote add origin https://github.com/yichen11818/NeteaseTSBot.git
+          git -C /tmp/neteasetsbot fetch --tags origin "$UPSTREAM_REF"
+          git -C /tmp/neteasetsbot checkout --detach FETCH_HEAD
+
+      - name: Check whether upstream web/ changed
+        id: check
+        env:
+          UPSTREAM_REF: ${{ steps.params.outputs.upstream_ref }}
+          FORCE: ${{ steps.params.outputs.force }}
+        run: |
+          ARGS=(scripts/sync-upstream.mjs --source /tmp/neteasetsbot --ref "$UPSTREAM_REF" --check-only)
+          if [ "$FORCE" = "true" ]; then
+            ARGS+=(--force)
+          fi
+          node "${ARGS[@]}"
+
+      - name: Sync upstream web/ and apply WebSpeak overlay
+        id: sync
+        if: steps.check.outputs.changed == 'true'
+        env:
+          UPSTREAM_REF: ${{ steps.params.outputs.upstream_ref }}
+          BUMP: ${{ steps.params.outputs.bump }}
+          FORCE: ${{ steps.params.outputs.force }}
+        run: |
+          ARGS=(scripts/sync-upstream.mjs --source /tmp/neteasetsbot --ref "$UPSTREAM_REF" --bump "$BUMP")
+          if [ "$FORCE" = "true" ]; then
+            ARGS+=(--force)
+          fi
+          node "${ARGS[@]}"
+
+      - name: Install WebUI dependencies, typecheck, and build client assets
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          npm --prefix webui ci
+          npm --prefix webui run typecheck
+          npm run build:webui
+
+      - name: Build .wplugin package and run verification suite
+        if: steps.check.outputs.changed == 'true'
+        run: npm run verify
+
+      - name: Commit package update, pin plugin.json, push, and optionally release
+        if: steps.check.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_BRANCH: ${{ steps.params.outputs.target_branch }}
+          CREATE_RELEASE: ${{ steps.params.outputs.create_release }}
+          UPSTREAM_REF: ${{ steps.params.outputs.upstream_ref }}
+          UPSTREAM_VERSION: ${{ steps.sync.outputs.upstream_version }}
+          UPSTREAM_COMMIT: ${{ steps.sync.outputs.upstream_commit }}
+          UPSTREAM_SHORT_SHA: ${{ steps.sync.outputs.upstream_short_sha }}
+          PLUGIN_VERSION: ${{ steps.sync.outputs.plugin_version }}
+          VERSION_CHANGED: ${{ steps.sync.outputs.version_changed }}
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Working tree has no changes after sync and build; skipping commit."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Commit #1: package & webui update
+          git add -A
+          git commit -m "chore(sync): update TSBot WebUI to ${UPSTREAM_REF}@${UPSTREAM_SHORT_SHA} (v${PLUGIN_VERSION})"
+          PKG_SHA="$(git rev-parse HEAD)"
+
+          # Pin plugin.json to Commit #1 and verify
+          node scripts/metadata.mjs "$PKG_SHA"
+          node scripts/check.mjs --require-metadata
+
+          # Commit #2: pinned plugin.json metadata
+          git add plugin.json
+          git commit -m "build: pin plugin.json metadata to v${PLUGIN_VERSION} package commit"
+
+          git push origin "HEAD:${TARGET_BRANCH}"
+
+          if [ "$CREATE_RELEASE" = "true" ] && [ "$VERSION_CHANGED" = "true" ]; then
+            TAG="v${PLUGIN_VERSION}"
+            if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+              echo "Tag ${TAG} already exists; skipping release creation."
+            else
+              git tag -a "$TAG" -m "Release ${TAG} (upstream NeteaseTSBot ${UPSTREAM_VERSION})"
+              git push origin "$TAG"
+              gh release create "$TAG" \
+                packages/webspeak-tsbot.wplugin \
+                plugin.json \
+                --title "${TAG} (TSBot ${UPSTREAM_VERSION})" \
+                --notes "$(printf 'Automated sync with [`yichen11818/NeteaseTSBot`](https://github.com/yichen11818/NeteaseTSBot) `%s` (`%s`).\n\n- Package commit: `%s`\n- Verified via `npm run verify` and `node scripts/check.mjs --require-metadata`.' "$UPSTREAM_VERSION" "$UPSTREAM_COMMIT" "$PKG_SHA")"
+            fi
+          fi

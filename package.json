@@ -1,9 +1,9 @@
 {
   "name": "webspeak-plugin-tsbot",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "TSBot (NeteaseTSBot) v1.2.0 WebUI and safe backend proxy packaged as a WebSpeak API v2 application",
+  "description": "TSBot (NeteaseTSBot) v1.3.1-5-g02c889a WebUI and safe backend proxy packaged as a WebSpeak API v2 application",
   "license": "MIT",
   "engines": {
     "node": ">=22.0.0"
@@ -14,6 +14,7 @@
   "scripts": {
     "build": "node scripts/package.mjs",
     "build:webui": "node scripts/build-webui.mjs",
+    "sync:upstream": "node scripts/sync-upstream.mjs",
     "test": "node --test test/*.test.mjs",
     "check": "node scripts/check.mjs",
     "metadata": "node scripts/metadata.mjs",

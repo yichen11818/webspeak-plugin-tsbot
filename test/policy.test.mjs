@@ -3,24 +3,32 @@ import test from 'node:test';
 import { classifyRoute } from '../server/policy.mjs';
 import { isPrivateIp } from '../server/util.mjs';
 
-test('classifyRoute denies admin, auth login, qqmusic login write, external API, and traversal paths', () => {
+test('classifyRoute denies admin, auth login, qqmusic login write, external API, upload media, and traversal paths', () => {
   for (const [method, p] of [
     ['GET', '/admin/settings'],
     ['PUT', '/admin/settings'],
+    ['GET', '/admin/kugou/status'],
+    ['POST', '/admin/jellyfin/test'],
     ['POST', '/auth/login'],
     ['POST', '/auth/change-password'],
     ['POST', '/auth/logout'],
     ['POST', '/qqmusic/login/cookie'],
     ['POST', '/external/queue'],
     ['PUT', '/config/public'],
-    ['PUT', '/assets/web-app-icon']
+    ['PUT', '/assets/web-app-icon'],
+    ['GET', '/upload/media'],
+    ['POST', '/upload/media'],
+    ['DELETE', '/upload/media/abc123']
   ]) {
     const res = classifyRoute(method, p, {});
     assert.equal(res.action, 'deny', `${method} ${p}`);
     assert.equal(res.status, 403, `${method} ${p}`);
   }
 
-  for (const p of ['/../admin/settings', '/%2e%2e/admin', '/queue\\1', '/queue//2']) {
+  assert.equal(classifyRoute('POST', '/features', {}).status, 405);
+  assert.equal(classifyRoute('POST', '/jellyfin/image/item_1', {}).status, 405);
+
+  for (const p of ['/../admin/settings', '/%2e%2e/admin', '/queue\\1', '/queue//2', '/jellyfin/image/..%2fadmin', '/kugou/song/..%2fadmin/lyric']) {
     const res = classifyRoute('GET', p, {});
     assert.equal(res.action, 'invalid', p);
     assert.equal(res.status, 400, p);
@@ -30,16 +38,52 @@ test('classifyRoute denies admin, auth login, qqmusic login write, external API,
 test('classifyRoute permits TSBot WebUI user routes and tags write permissions', () => {
   assert.equal(classifyRoute('GET', '/auth/status', {}).action, 'synthetic-auth');
   assert.equal(classifyRoute('GET', '/config/public', {}).action, 'public-config');
+  assert.equal(classifyRoute('GET', '/features', {}).action, 'public-features');
   assert.equal(classifyRoute('GET', '/assets/web-app-icon', {}).action, 'asset');
+  assert.equal(classifyRoute('GET', '/jellyfin/image/item_123', {}).action, 'asset');
   assert.equal(classifyRoute('GET', '/lyrics/42', {}).action, 'proxy');
   assert.equal(classifyRoute('GET', '/qqmusic/song/001abc/lyric', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/saved-queues', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/sources/ytdlp/search', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/sources/local', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/kugou/status', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/kugou/search', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/kugou/playlists', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/kugou/fm', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/kugou/playlist/collection_3_12345_6_0', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/kugou/song/abc123|1|2/lyric', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/kugou/song/abc123%7C1%7C2/lyric', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/jellyfin/status', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/jellyfin/library', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/jellyfin/search', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/jellyfin/fm', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/jellyfin/album/album_1', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/jellyfin/playlist/pl_1', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/jellyfin/song/item_1/lyric', {}).action, 'proxy');
   assert.equal(classifyRoute('GET', '/netease/likes', { allowPersonalNetease: true }).forwardNeteaseCookie, true);
   assert.equal(classifyRoute('GET', '/netease/likes', { allowPersonalNetease: false }).status, 403);
   assert.equal(classifyRoute('PUT', '/voice/fx', { allowAudioFx: false }).status, 403);
   assert.equal(classifyRoute('PUT', '/voice/fx', { allowAudioFx: true }).requiresControl, true);
-  assert.equal(classifyRoute('POST', '/queue/reorder', {}).requiresControl, true);
-  assert.equal(classifyRoute('POST', '/history/99/replay', {}).requiresControl, true);
+  for (const p of [
+    '/queue/reorder',
+    '/history/99/replay',
+    '/sources/ytdlp/resolve',
+    '/queue/ytdlp',
+    '/queue/url',
+    '/queue/local',
+    '/queue/kugou',
+    '/queue/jellyfin',
+    '/queue/jellyfin/collection',
+    '/resolve/share',
+    '/saved-queues',
+    '/saved-queues/7/load'
+  ]) {
+    const res = classifyRoute('POST', p, {});
+    assert.equal(res.action, 'proxy', `POST ${p}`);
+    assert.equal(res.requiresControl, true, `POST ${p}`);
+  }
   assert.equal(classifyRoute('DELETE', '/queue/99', {}).requiresControl, true);
+  assert.equal(classifyRoute('DELETE', '/saved-queues/7', {}).requiresControl, true);
   assert.equal(classifyRoute('GET', '/unknown/endpoint', {}).status, 404);
 });
 

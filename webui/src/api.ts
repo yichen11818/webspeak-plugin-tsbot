@@ -46,6 +46,35 @@ function buildHeaders(extraHeaders?: Record<string, string>, contentType?: strin
   return headers
 }
 
+function parseErrorMessage(text: string, status: number): string {
+  let msg = (text || '').trim()
+  try {
+    const obj = JSON.parse(text)
+    if (obj && typeof obj === 'object') {
+      const anyObj = obj as any
+      const detail = anyObj?.detail
+      const message = anyObj?.message
+      const nestedMessage = anyObj?.error?.message
+      if (typeof detail === 'string' && detail.trim()) {
+        msg = detail.trim()
+      } else if (detail?.fields && typeof detail.fields === 'object') {
+        msg = Object.entries(detail.fields)
+          .map(([field, error]) => `${field}: ${String(error)}`)
+          .join('；')
+      } else if (typeof nestedMessage === 'string' && nestedMessage.trim()) {
+        msg = nestedMessage.trim()
+      } else if (typeof message === 'string' && message.trim()) {
+        msg = message.trim()
+      }
+    }
+  } catch {
+  }
+  if (!msg) {
+    msg = `HTTP ${status}`
+  }
+  return msg.replace(/^\s*\d{3}:\s*/g, '')
+}
+
 async function requestJson<T>(
   path: string,
   init: RequestInit,
@@ -64,33 +93,7 @@ async function requestJson<T>(
   })
   if (!r.ok) {
     const text = await r.text()
-    let msg = (text || '').trim()
-    try {
-      const obj = JSON.parse(text)
-      if (obj && typeof obj === 'object') {
-        const anyObj = obj as any
-        const detail = anyObj?.detail
-        const message = anyObj?.message
-        const nestedMessage = anyObj?.error?.message
-        if (typeof detail === 'string' && detail.trim()) {
-          msg = detail.trim()
-        } else if (detail?.fields && typeof detail.fields === 'object') {
-          msg = Object.entries(detail.fields)
-            .map(([field, error]) => `${field}: ${String(error)}`)
-            .join('；')
-        } else if (typeof nestedMessage === 'string' && nestedMessage.trim()) {
-          msg = nestedMessage.trim()
-        } else if (typeof message === 'string' && message.trim()) {
-          msg = message.trim()
-        }
-      }
-    } catch {
-    }
-    if (!msg) {
-      msg = `HTTP ${r.status}`
-    }
-    msg = msg.replace(/^\s*\d{3}:\s*/g, '')
-    throw new Error(msg)
+    throw new Error(parseErrorMessage(text, r.status))
   }
   return (await r.json()) as T
 }
@@ -145,4 +148,67 @@ export async function apiPutFile<T>(path: string, file: File, extraHeaders?: Rec
       body: file,
     },
   )
+}
+
+export async function apiPostFile<T>(
+  path: string,
+  file: File,
+  options?: {
+    extraHeaders?: Record<string, string>
+    onProgress?: (percent: number) => void
+  },
+): Promise<T> {
+  if (DEMO_MODE) {
+    throw new Error('Demo mode is not active in WebSpeak plugin build')
+  }
+  if (wsPluginState.revoked) {
+    throw new Error('插件会话已结束，请重新打开应用面板')
+  }
+  const headers = buildHeaders(options?.extraHeaders, file.type || 'application/octet-stream')
+  if (typeof XMLHttpRequest === 'undefined') {
+    return await requestJson<T>(path, { method: 'POST', headers, body: file })
+  }
+  const signal = getWebSpeakSignal()
+  if (signal?.aborted) {
+    throw new Error('Upload aborted')
+  }
+  return await new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    const onAbort = () => xhr.abort()
+    const cleanup = () => signal?.removeEventListener('abort', onAbort)
+    signal?.addEventListener('abort', onAbort, { once: true })
+
+    xhr.open('POST', `${apiBase()}${path}`, true)
+    xhr.withCredentials = !isWebSpeakRuntime()
+    for (const [k, v] of Object.entries(headers)) {
+      xhr.setRequestHeader(k, v)
+    }
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && ev.total > 0 && options?.onProgress) {
+        options.onProgress(Math.min(100, Math.round((ev.loaded / ev.total) * 100)))
+      }
+    }
+    xhr.onload = () => {
+      cleanup()
+      const text = (xhr.responseText || '').trim()
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(text) as T)
+        } catch {
+          reject(new Error('Invalid JSON response'))
+        }
+        return
+      }
+      reject(new Error(parseErrorMessage(text, xhr.status)))
+    }
+    xhr.onerror = () => {
+      cleanup()
+      reject(new Error('Network error during upload'))
+    }
+    xhr.onabort = () => {
+      cleanup()
+      reject(new Error('Upload aborted'))
+    }
+    xhr.send(file)
+  })
 }

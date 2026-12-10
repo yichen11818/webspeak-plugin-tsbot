@@ -20,7 +20,18 @@ const READ_EXACT = new Set([
   '/qqmusic/search',
   '/qqmusic/search/songs',
   '/qqmusic/user/info',
-  '/qqmusic/user/playlists'
+  '/qqmusic/user/playlists',
+  '/saved-queues',
+  '/sources/ytdlp/search',
+  '/sources/local',
+  '/kugou/status',
+  '/kugou/search',
+  '/kugou/playlists',
+  '/kugou/fm',
+  '/jellyfin/status',
+  '/jellyfin/library',
+  '/jellyfin/search',
+  '/jellyfin/fm'
 ]);
 
 const PERSONAL_NETEASE_EXACT = new Set([
@@ -48,7 +59,16 @@ const WRITE_POST_EXACT = new Set([
   '/queue/qqmusic',
   '/queue/bilibili',
   '/queue/bilibili/collection',
-  '/queue/reorder'
+  '/queue/reorder',
+  '/sources/ytdlp/resolve',
+  '/queue/ytdlp',
+  '/queue/url',
+  '/queue/local',
+  '/queue/kugou',
+  '/queue/jellyfin',
+  '/queue/jellyfin/collection',
+  '/resolve/share',
+  '/saved-queues'
 ]);
 
 function hasUnsafePathSegments(rawPathname) {
@@ -106,11 +126,27 @@ export function classifyRoute(method, rawPathname, cfg = {}) {
     return { action: 'deny', status: 405, code: 'METHOD_NOT_ALLOWED', message: 'Method not allowed' };
   }
 
+  if (pathname === '/upload/media' || pathname.startsWith('/upload/media/')) {
+    return {
+      action: 'deny',
+      status: 403,
+      code: 'UPLOAD_DISABLED',
+      message: '网页大文件上传功能已在插件代理中禁用，请使用 TSBot 独立控制台操作。'
+    };
+  }
+
   if (pathname === '/config/public') {
     if (upperMethod === 'GET' || upperMethod === 'HEAD') {
       return { action: 'public-config', requiresControl: false, forwardNeteaseCookie: false };
     }
     return { action: 'deny', status: 403, code: 'ADMIN_DISABLED', message: 'Configuration writes are disabled' };
+  }
+
+  if (pathname === '/features') {
+    if (upperMethod === 'GET' || upperMethod === 'HEAD') {
+      return { action: 'public-features', requiresControl: false, forwardNeteaseCookie: false };
+    }
+    return { action: 'deny', status: 405, code: 'METHOD_NOT_ALLOWED', message: 'Method not allowed' };
   }
 
   if (pathname.startsWith('/assets/')) {
@@ -121,6 +157,16 @@ export function classifyRoute(method, rawPathname, cfg = {}) {
       return { action: 'asset', requiresControl: false, forwardNeteaseCookie: false };
     }
     return { action: 'deny', status: 400, code: 'INVALID_ASSET_KEY', message: 'Invalid asset key' };
+  }
+
+  if (pathname.startsWith('/jellyfin/image/')) {
+    if (upperMethod !== 'GET' && upperMethod !== 'HEAD') {
+      return { action: 'deny', status: 405, code: 'METHOD_NOT_ALLOWED', message: 'Method not allowed' };
+    }
+    if (/^\/jellyfin\/image\/[A-Za-z0-9_-]{1,120}$/.test(pathname)) {
+      return { action: 'asset', requiresControl: false, forwardNeteaseCookie: false };
+    }
+    return { action: 'deny', status: 400, code: 'INVALID_ASSET_KEY', message: 'Invalid Jellyfin image key' };
   }
 
   if (upperMethod === 'GET' || upperMethod === 'HEAD') {
@@ -141,7 +187,12 @@ export function classifyRoute(method, rawPathname, cfg = {}) {
       /^\/qqmusic\/playlist\/[A-Za-z0-9_-]+(?:\/(?:songs|name))?$/.test(pathname) ||
       /^\/qqmusic\/album\/[A-Za-z0-9_-]+(?:\/(?:name|cover))?$/.test(pathname) ||
       /^\/qqmusic\/singer\/[A-Za-z0-9_-]+$/.test(pathname) ||
-      /^\/qqmusic\/mv\/[A-Za-z0-9_-]+$/.test(pathname)
+      /^\/qqmusic\/mv\/[A-Za-z0-9_-]+$/.test(pathname) ||
+      /^\/kugou\/playlist\/[A-Za-z0-9_:@.%-]+$/.test(pathname) ||
+      /^\/kugou\/song\/[A-Za-z0-9_:@.|%-]+\/lyric$/.test(pathname) ||
+      /^\/jellyfin\/album\/[A-Za-z0-9_-]+$/.test(pathname) ||
+      /^\/jellyfin\/playlist\/[A-Za-z0-9_-]+$/.test(pathname) ||
+      /^\/jellyfin\/song\/[A-Za-z0-9_-]+\/lyric$/.test(pathname)
     ) {
       return { action: 'proxy', requiresControl: false, forwardNeteaseCookie: false };
     }
@@ -165,7 +216,8 @@ export function classifyRoute(method, rawPathname, cfg = {}) {
     if (
       WRITE_POST_EXACT.has(pathname) ||
       /^\/queue\/[0-9]+\/play$/.test(pathname) ||
-      /^\/history\/[0-9]+\/replay$/.test(pathname)
+      /^\/history\/[0-9]+\/replay$/.test(pathname) ||
+      /^\/saved-queues\/[0-9]+\/load$/.test(pathname)
     ) {
       return { action: 'proxy', requiresControl: true, forwardNeteaseCookie: false };
     }
@@ -173,7 +225,7 @@ export function classifyRoute(method, rawPathname, cfg = {}) {
   }
 
   if (upperMethod === 'DELETE') {
-    if (pathname === '/queue' || /^\/queue\/[0-9]+$/.test(pathname)) {
+    if (pathname === '/queue' || /^\/queue\/[0-9]+$/.test(pathname) || /^\/saved-queues\/[0-9]+$/.test(pathname)) {
       return { action: 'proxy', requiresControl: true, forwardNeteaseCookie: false };
     }
     return { action: 'deny', status: 404, code: 'ROUTE_NOT_ALLOWED', message: 'Route not allowed' };

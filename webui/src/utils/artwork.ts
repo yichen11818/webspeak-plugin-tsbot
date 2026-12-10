@@ -1,9 +1,16 @@
+import { apiUrl } from '../api'
 import { proxyCoverUrl } from '../webspeak'
 
-// Old search results and browser favorites can still contain HTTP CDN URLs.
+// Old search results, browser favorites, and proxied Jellyfin/asset paths need normalization.
 export function artworkUrl(value: unknown): string {
   const raw = String(value ?? '').trim()
   if (!raw) return ''
+  if (raw.startsWith('/api/')) {
+    return apiUrl(raw.slice(4))
+  }
+  if (raw.startsWith('/jellyfin/image/') || raw.startsWith('/assets/')) {
+    return apiUrl(raw)
+  }
   const url = raw.startsWith('//') ? `https:${raw}` : raw
   try {
     const parsed = new URL(url)

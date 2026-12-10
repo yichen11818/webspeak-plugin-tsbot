@@ -54,7 +54,8 @@ export const wsPluginState = reactive({
   channelId: '',
   scopeType: 'instance' as 'server' | 'instance',
   hostTheme: 'light' as 'light' | 'dark',
-  hostLanguage: 'zh',
+  hostLanguage: '',
+  configLocale: 'auto' as 'auto' | 'zh' | 'en',
   members: [] as WebSpeakMember[],
   statusLoading: false,
   statusError: '',
@@ -62,8 +63,18 @@ export const wsPluginState = reactive({
 
 let activeServerUrl = ''
 let themeListener: ((theme: 'light' | 'dark') => void) | null = null
+let languageListener: ((language: string) => void) | null = null
 let unsubscribeContext: (() => void) | null = null
-const COVER_HOST_SUFFIXES = ['music.126.net', 'hdslb.com', 'y.qq.com', 'gtimg.cn']
+
+const COVER_HOST_SUFFIXES = [
+  'music.126.net',
+  'hdslb.com',
+  'y.qq.com',
+  'gtimg.cn',
+  'kugou.com',
+  'ytimg.com',
+  'ggpht.com',
+]
 
 export function scopedKey(key: string): string {
   return key.startsWith(STORAGE_PREFIX) ? key : `${STORAGE_PREFIX}${key}`
@@ -88,8 +99,19 @@ export function getWebSpeakHostTheme(): 'light' | 'dark' {
   return wsPluginState.hostTheme
 }
 
+export function getWebSpeakPreferredLanguage(): string {
+  if (wsPluginState.configLocale === 'zh' || wsPluginState.configLocale === 'en') {
+    return wsPluginState.configLocale
+  }
+  return wsPluginState.hostLanguage
+}
+
 export function registerHostThemeSync(listener: (theme: 'light' | 'dark') => void): void {
   themeListener = listener
+}
+
+export function registerHostLanguageSync(listener: (language: string) => void): void {
+  languageListener = listener
 }
 
 function applyContextSnapshot(ctx: WebSpeakContext | null | undefined): void {
@@ -102,10 +124,17 @@ function applyContextSnapshot(ctx: WebSpeakContext | null | undefined): void {
   wsPluginState.target = String(ctx.connection?.target || '')
   wsPluginState.channelId = String(ctx.connection?.channelId || '')
   wsPluginState.scopeType = ctx.scope?.type === 'server' ? 'server' : 'instance'
-  wsPluginState.hostLanguage = String(ctx.language || 'zh')
+
+  const nextLanguage = typeof ctx.language === 'string' ? ctx.language.trim() : ''
+  const languageChanged = Boolean(nextLanguage) && wsPluginState.hostLanguage !== nextLanguage
+  if (nextLanguage) {
+    wsPluginState.hostLanguage = nextLanguage
+  }
+
   if (Array.isArray(ctx.connection?.members)) {
     wsPluginState.members = ctx.connection.members
   }
+
   const nextTheme = ctx.theme === 'dark' ? 'dark' : 'light'
   const themeChanged = wsPluginState.hostTheme !== nextTheme
   wsPluginState.hostTheme = nextTheme
@@ -114,6 +143,9 @@ function applyContextSnapshot(ctx: WebSpeakContext | null | undefined): void {
   }
   if (themeChanged && themeListener) {
     themeListener(nextTheme)
+  }
+  if (languageChanged && wsPluginState.configLocale === 'auto' && languageListener) {
+    languageListener(nextLanguage)
   }
 }
 
@@ -140,6 +172,9 @@ export async function refreshWebSpeakStatus(): Promise<void> {
     wsPluginState.allowPersonalNetease = data.allowPersonalNetease !== false
     wsPluginState.coverProxyEnabled = data.coverProxyEnabled !== false
     wsPluginState.webUiUrl = typeof data.webUiUrl === 'string' ? data.webUiUrl : ''
+    if (data.locale === 'zh' || data.locale === 'en' || data.locale === 'auto') {
+      wsPluginState.configLocale = data.locale
+    }
     wsPluginState.hostId = data.hostId ?? null
     wsPluginState.hostNickname = data.hostNickname ?? null
     wsPluginState.isHost = Boolean(data.isHost)

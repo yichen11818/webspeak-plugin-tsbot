@@ -4,10 +4,12 @@
 
 <h1>TSBot Music WebUI · WebSpeak 插件</h1>
 
-<p><strong>把 NeteaseTSBot (TSBot) v1.2.0 控制台与全景播放页完整移植为 WebSpeak API v2 应用（<code>.wplugin</code>）</strong></p>
+<p><strong>把 NeteaseTSBot (TSBot) v1.3.1-5-g02c889a 控制台与全景播放页完整移植为 WebSpeak API v2 应用（<code>.wplugin</code>）</strong></p>
 
 <p>
   <img src="https://img.shields.io/badge/plugin_id-community.webspeak--tsbot-2563eb?style=flat-square" alt="Plugin ID" />
+  <img src="https://img.shields.io/badge/version-v1.1.0-16a34a?style=flat-square" alt="Plugin Version" />
+  <img src="https://img.shields.io/badge/upstream-NeteaseTSBot_v1.3.1--5--g02c889a-4f46e5?style=flat-square" alt="Upstream NeteaseTSBot" />
   <img src="https://img.shields.io/badge/WebSpeak-API_v2_(v0.3.0+)-0f766e?style=flat-square" alt="WebSpeak API v2" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" />
@@ -58,16 +60,17 @@
 
 ## 功能特性
 
-- **完整移植 TSBot v1.2.0 WebUI**：支持 **网易云音乐、QQ 音乐、Bilibili 音频（含分 P / 合集 / 收藏夹 / 字幕）** 搜索、歌单广场、队列拖拽排序、本地收藏与最近播放。
+- **同步最新 TSBot WebUI（含 v1.3+ / v1.4 全量特性）**：支持 **网易云音乐、QQ 音乐、酷狗音乐、Jellyfin 媒体库、Bilibili 音频（含分 P / 合集 / 收藏夹 / 字幕）、yt-dlp 搜索解析、直链流与本地曲库**、一键分享链接识别、已存队列保存与加载、歌单广场、队列拖拽排序、IndexedDB 喜欢歌曲缓存、本地收藏与最近播放。
+- **中英双语界面与宿主联动**：自动跟随 WebSpeak 宿主语言或公开配置 `locale`，并在顶栏提供一键中英切换，用户选择独立持久化在插件命名空间存储中。
 - **全景播放页与「氛围工坊」**：支持 5 套布局（经典两栏 / 居中画板 / 逐字流体 AMLL / 黑胶唱机 / Hi-Fi 磁带机）、4 种动态背景（流光 / 晴空 / 极光 / 柔雾）、24 组原创预设、OKLab 封面自动取色及全中文参数调参。
 - **16 套控制台主题与宿主自动同步**：内置 8 浅 8 深共 16 套 WCAG 对比度校验主题；首次进入未手动切换时自动跟随 WebSpeak 宿主日间/夜间模式，支持在界面内自由挑选并保存。
 - **播控与输出音效**：支持四态播控循环、鼠标滚轮微调音量，以及与「氛围工坊」视觉统一的毛玻璃「输出音效」悬浮面板。
 - **多房间权限与多服务器路由**：支持 `everyone` / `host`（房主自动交接、接管与移交） / `readonly` 三种播控策略，并支持按 TeamSpeak `target` 或 `scope.key` 路由到不同的 TSBot 后端。
-- **开箱即用零外部运行依赖**：`server/` 仅使用 Node 22+ 内置模块实现；附带 [WebSpeak + TSBot 一体化 Docker Compose](deploy/docker-compose.integrated.yml) 快速起服方案。
+- **开箱即用零外部运行依赖**：`server/` 仅使用 Node 22+ 内置模块实现；附带 [WebSpeak + TSBot 一体化 Docker Compose](deploy/docker-compose.integrated.yml) 快速起服方案；仓库内置 `webui-overlay/` 与自动上游同步 Action，持续跟随 `NeteaseTSBot` 最新前端构建。
 
 ## 上游归属与许可证
 
-- 本插件基于 [`yichen11818/NeteaseTSBot`](https://github.com/yichen11818/NeteaseTSBot)（**v1.2.0**，提交 `9f539a01eb999f899db10d41e05faf1910620539`）的前端工程进行最小化 WebSpeak API v2 适配打包。
+- 本插件基于 [`yichen11818/NeteaseTSBot`](https://github.com/yichen11818/NeteaseTSBot)（**v1.3.1-5-g02c889a**，提交 `02c889a6f46ea91205ec6bb77d201123a988b9a4`）的前端工程进行最小化 WebSpeak API v2 适配打包。
 - 仓库与插件包均采用 **MIT** 许可证，完整文本见 [LICENSE](LICENSE) 与包内 `client/LICENSE.txt`。
 
 ## 安全边界设计
@@ -76,7 +79,7 @@
 
 | 保护项 | 实现方式 |
 | --- | --- |
-| **管理面与账号接口隔离** | 明确拦截 `/admin/*`、`/auth/login`、`/auth/change-password`、`/auth/logout`、`/qqmusic/login/*`、`/external/*` 及配置/资源写入路由（返回 `403 ADMIN_DISABLED`），管理员配置与共享平台登录统一保留在 TSBot 原后台。 |
+| **管理面与账号接口隔离** | 明确拦截 `/admin/*`、`/auth/login`、`/auth/change-password`、`/auth/logout`、`/qqmusic/login/*`、`/external/*`、`/upload/media*` 及配置/资源写入路由（返回 `403`），管理员配置、共享平台登录与大文件上传统一保留在 TSBot 原后台，并在 `/features` 与 `/config/public` 中强制 `upload_media_enabled: false`。 |
 | **白名单路由与控权校验** | 仅代理用户点歌、歌单、队列、歌词、播放状态与音频参数接口；写操作按 `controlPolicy`（`everyone` / `host` / `readonly`）鉴权。 |
 | **敏感头与响应过滤** | 剥离浏览器 `cookie`、`authorization`、`origin`、`referer`、`x-webspeak-*` 与上游 `set-cookie`；不向前端或状态接口暴露 `baseUrl` 与 `apiToken`。 |
 | **SSRF 防护封面代理** | `/api/webspeak/cover` 仅允许 HTTPS（或默认白名单 CDN 的 HTTP→HTTPS 升级），限制默认端口 80/443，校验证书域后缀并先通过 DNS 解析拦截所有回环、私网（RFC1918/CGNAT/ULA/Link-local）及保留 IP，禁止重定向并仅转发栅格图片（拒绝 SVG）。 |
@@ -101,7 +104,7 @@
 | `maxResponseBytes` | `integer` | 否 | `4194304` (`65536..16777216`) | 普通 API 响应最大字节数（默认 4 MiB）。 |
 | `maxRequestBytes` | `integer` | 否 | `262144` (`4096..2097152`) | 请求体最大字节数（默认 256 KiB）。 |
 | `maxCoverBytes` | `integer` | 否 | `2097152` (`65536..8388608`) | 封面与资源代理最大字节数（默认 2 MiB）。 |
-| `coverAllowedHosts` | `string[]` | 否 | `[]`（使用内置 `music.126.net`, `hdslb.com`, `y.qq.com`, `gtimg.cn`） | 覆盖允许封面代理的域名后缀白名单。 |
+| `coverAllowedHosts` | `string[]` | 否 | `[]`（使用内置 `music.126.net`, `hdslb.com`, `y.qq.com`, `gtimg.cn`, `kugou.com`, `ytimg.com`, `ggpht.com`） | 覆盖允许封面代理的域名后缀白名单。 |
 
 ### 公开配置（`config`）
 
@@ -134,6 +137,10 @@ docker compose -f docker-compose.integrated.yml --env-file tsbot.env --profile n
 环境要求：**Node.js ≥ 22**。插件后端与打包校验脚本零运行时依赖；仅修改 `webui/` 并重新编译前端时需要安装 `webui/` 的构建依赖：
 
 ```bash
+# 从本地或 GitHub 上游同步最新 NeteaseTSBot/web 并应用 webui-overlay/
+npm run sync:upstream -- --ref main --bump patch
+# （或从本地仓库同步）npm run sync:upstream -- --source ../NeteaseTSBot --bump patch
+
 # （仅改过 webui/ 时需要）编译前端产物并生成引导壳预加载资源路径
 cd webui && npm ci && cd ..
 npm run build:webui

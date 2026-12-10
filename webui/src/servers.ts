@@ -5,7 +5,7 @@ export interface ServerEntry {
   readonly name: string
 }
 
-export function serverIdFromPath(): string {
+export function serverIdFromPath(_path?: string): string {
   return ''
 }
 
@@ -13,7 +13,7 @@ export function currentServerId(): string {
   return ''
 }
 
-export function serverPageUrl(): string {
+export function serverPageUrl(_id?: string): string {
   return '#/search'
 }
 
@@ -47,7 +47,7 @@ export function removeServerStorage(key: string): void {
   }
 }
 
-export function parseServerCatalog(): readonly ServerEntry[] {
+export function parseServerCatalog(_value?: unknown): readonly ServerEntry[] {
   return []
 }
 
@@ -55,5 +55,5 @@ export async function loadServerCatalog(): Promise<readonly ServerEntry[]> {
   return []
 }
 
-export function validateServerSelection(): void {
+export function validateServerSelection(_servers?: readonly ServerEntry[]): void {
 }
