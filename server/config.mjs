@@ -1,6 +1,6 @@
 import { normalizeTarget } from './util.mjs';
 
-export const PLUGIN_VERSION = '1.1.1';
+export const PLUGIN_VERSION = '1.1.2';
 export const DEFAULT_BASE_URL_HINT = 'http://127.0.0.1:8009';
 export const DEFAULT_COVER_HOST_SUFFIXES = Object.freeze([
   'music.126.net',

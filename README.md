@@ -4,12 +4,12 @@
 
 <h1>TSBot Music WebUI · WebSpeak 插件</h1>
 
-<p><strong>把 NeteaseTSBot (TSBot) v1.3.1-7-g38d39f0 控制台与全景播放页完整移植为 WebSpeak API v2 应用（<code>.wplugin</code>）</strong></p>
+<p><strong>把 NeteaseTSBot (TSBot) v1.4.0-7-gbb7f89b 控制台与全景播放页完整移植为 WebSpeak API v2 应用（<code>.wplugin</code>）</strong></p>
 
 <p>
   <img src="https://img.shields.io/badge/plugin_id-community.webspeak--tsbot-2563eb?style=flat-square" alt="Plugin ID" />
-  <img src="https://img.shields.io/badge/version-v1.1.1-16a34a?style=flat-square" alt="Plugin Version" />
-  <img src="https://img.shields.io/badge/upstream-NeteaseTSBot_v1.3.1--7--g38d39f0-4f46e5?style=flat-square" alt="Upstream NeteaseTSBot" />
+  <img src="https://img.shields.io/badge/version-v1.1.2-16a34a?style=flat-square" alt="Plugin Version" />
+  <img src="https://img.shields.io/badge/upstream-NeteaseTSBot_v1.4.0--7--gbb7f89b-4f46e5?style=flat-square" alt="Upstream NeteaseTSBot" />
   <img src="https://img.shields.io/badge/WebSpeak-API_v2_(v0.3.0+)-0f766e?style=flat-square" alt="WebSpeak API v2" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" />
@@ -70,7 +70,7 @@
 
 ## 上游归属与许可证
 
-- 本插件基于 [`yichen11818/NeteaseTSBot`](https://github.com/yichen11818/NeteaseTSBot)（**v1.3.1-7-g38d39f0**，提交 `38d39f0847f8e3434dc7df31991c8f5db877407e`）的前端工程进行最小化 WebSpeak API v2 适配打包。
+- 本插件基于 [`yichen11818/NeteaseTSBot`](https://github.com/yichen11818/NeteaseTSBot)（**v1.4.0-7-gbb7f89b**，提交 `bb7f89bbf6eadf5e96bf233d0e9af5d6387a0de6`）的前端工程进行最小化 WebSpeak API v2 适配打包。
 - 仓库与插件包均采用 **MIT** 许可证，完整文本见 [LICENSE](LICENSE) 与包内 `client/LICENSE.txt`。
 
 ## 安全边界设计
