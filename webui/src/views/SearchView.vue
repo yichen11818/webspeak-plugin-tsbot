@@ -55,8 +55,9 @@ import { getFavoriteSongKey, getFavoriteSongs, isFavoriteSong, toggleFavoriteSon
 import { buildNeteaseQueuePayload } from '../utils/queue'
 import { qqmusicQualityPayload } from '../utils/qqmusicQuality'
 import { useTransientMessage } from '../composables/useTransientMessage'
-import { serverStorageKey } from '../servers'
 import { DEMO_MODE } from '../demoMode'
+import { serverStorageKey } from '../servers'
+import { hostCookieConfigRoute } from '../hostRuntime'
 
 const SEARCH_HISTORY_KEY = serverStorageKey('search-history')
 
@@ -71,6 +72,7 @@ const showSuggestions = ref(false)
 const isSearchFocused = ref(false)
 const defaultKeyword = ref('')
 const { t, bi } = useI18n()
+const cookieConfigLink = computed(() => hostCookieConfigRoute(bi) ?? { to: '/cookie', label: t('search.configureQQ') })
 const selectedPlatform = ref<SearchPlatformId>('all')
 const sourceFeatures = ref<SourceFeatureFlags>({ ...DEFAULT_SOURCE_FEATURES })
 const neteaseEnabled = computed(() => sourceFeatures.value.netease_enabled)
@@ -1204,11 +1206,11 @@ onMounted(async () => {
           </div>
           <RouterLink
             v-else
-            to="/settings"
+            :to="cookieConfigLink.to"
             class="flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors"
           >
             <Settings :size="16" />
-            {{ bi('配置与说明', 'Settings & Info') }}
+            {{ cookieConfigLink.label || t('search.configureQQ') }}
           </RouterLink>
         </div>
       </div>

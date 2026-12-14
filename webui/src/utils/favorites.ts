@@ -47,10 +47,10 @@ export type FavoritePlaylist = {
   _fav_at?: number
 }
 
-import { scopedKey } from '../webspeak'
+import { hostStorageKey } from '../hostRuntime'
 
-const SONGS_KEY = scopedKey('tsbot:fav:songs')
-const PLAYLISTS_KEY = scopedKey('tsbot:fav:playlists')
+const SONGS_KEY = hostStorageKey('tsbot:fav:songs')
+const PLAYLISTS_KEY = hostStorageKey('tsbot:fav:playlists')
 const BILIBILI_VIDEO_ID_RE = /(BV[0-9A-Za-z]+|av\d+)/i
 
 function safeParseJson<T>(raw: string | null, fallback: T): T {

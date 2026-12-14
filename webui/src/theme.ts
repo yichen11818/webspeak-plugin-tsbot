@@ -1,4 +1,4 @@
-import { getWebSpeakHostTheme, isWebSpeakRuntime, registerHostThemeSync, scopedKey } from './webspeak'
+import { getHostPreferredTheme, hostStorageKey, onHostThemeChange } from './hostRuntime'
 
 export type ThemeId =
   | 'light'
@@ -372,7 +372,7 @@ export const THEMES: ThemeOption[] = [
   },
 ]
 
-const THEME_STORAGE_KEY = scopedKey('tsbot-theme-mode')
+const THEME_STORAGE_KEY = hostStorageKey('tsbot-theme-mode')
 const THEME_CHANGE_EVENT = 'tsbot:theme-changed'
 
 const THEME_IDS = new Set<ThemeId>(THEMES.map((theme) => theme.id))
@@ -395,9 +395,8 @@ function readStoredTheme(): ThemeId | null {
 }
 
 function detectPreferredTheme(): ThemeId {
-  if (isWebSpeakRuntime()) {
-    return getWebSpeakHostTheme()
-  }
+  const hostTheme = getHostPreferredTheme()
+  if (hostTheme) return hostTheme
   if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
     return 'dark'
   }
@@ -458,7 +457,7 @@ export function initializeTheme(): ThemeId {
   const hasStored = Boolean(readStoredTheme())
   const mode = getInitialTheme()
   applyTheme(mode, hasStored)
-  registerHostThemeSync((hostTheme) => {
+  onHostThemeChange((hostTheme) => {
     if (!readStoredTheme()) {
       applyTheme(hostTheme, false)
     }
