@@ -1,5 +1,6 @@
 export const zhCN = {
   'lang.code': '中文',
+  'lang.select': '切换语言',
   'lang.switchTo': '切换到 English',
   'lang.shortSwitch': 'EN',
 
@@ -16,12 +17,16 @@ export const zhCN = {
   'nav.github': '项目仓库 / Star',
   'nav.openNav': '打开导航',
   'nav.closeNav': '关闭导航',
+  'nav.commandPalette': '快捷指令面板',
+  'nav.queueDrawer': '快速队列',
+  'nav.shortcuts': '键盘快捷键',
 
   'demo.pill': '在线体验 · 不播放真实音频',
   'demo.bannerTitle': '在线体验',
   'demo.bannerBody': '模拟数据，不播放真实音频；刷新即可重置队列和设置。',
   'demo.deployCta': '部署到自己的频道 ↗',
 
+  'source.all': '聚合搜索',
   'source.netease': '网易云音乐',
   'source.qqmusic': 'QQ 音乐',
   'source.kugou': '酷狗音乐',
@@ -39,6 +44,7 @@ export const zhCN = {
   'search.importCollection': '导入收藏夹/合集',
   'search.configured': '已配置',
   'search.configureQQ': '配置 QQ 音乐',
+  'search.placeholderAll': '同时搜索所有已启用音源的歌曲、视频与本地曲目...',
   'search.placeholderNetease': '搜索歌曲、艺术家或专辑...',
   'search.placeholderNeteaseDefault': '试试搜索: {keyword}',
   'search.placeholderQQ': '搜索 QQ 音乐歌曲、歌手或专辑...',
@@ -98,6 +104,10 @@ export const zhCN = {
   'player.modeShuffle': '随机播放',
   'player.modeRepeatAll': '列表循环',
   'player.modeRepeatOne': '单曲循环',
+  'player.sleepTimer': '定时停止',
+  'player.sleepOff': '关闭定时',
+  'player.sleepAfterTrack': '本曲结束后停止',
+  'player.lyricOffset': '歌词时间偏移',
 
   'lyrics.back': '返回控制台',
   'lyrics.theme': '主题',
@@ -136,6 +146,12 @@ export const zhCN = {
   'queue.emptyDesc': '去搜索页点播歌曲，或在语音频道直接发送聊天指令。',
   'queue.count': '共 {count} 首',
   'queue.dragHint': '拖拽可调整顺序',
+  'queue.deduplicate': '队列去重',
+  'queue.shuffleOrder': '打乱顺序',
+  'queue.totalDuration': '总时长',
+
+  'history.timeline': '播放时间轴',
+  'history.insights': '听歌统计',
 
   'settings.title': '系统配置',
   'settings.save': '保存草稿',
@@ -146,6 +162,8 @@ export const zhCN = {
   'settings.pendingBanner': '有已保存但尚未应用的配置改动。',
   'settings.logout': '退出登录',
   'settings.diagnostics': '运行诊断',
+  'settings.cachePanel': '音频缓存',
+  'settings.clearCache': '清理缓存',
 
   'common.loading': '加载中...',
   'common.cancel': '取消',

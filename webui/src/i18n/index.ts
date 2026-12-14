@@ -1,22 +1,91 @@
 import { computed, ref } from 'vue'
 import { zhCN, type MessageKey } from './zh-CN'
+import { zhTW } from './zh-TW'
 import { enUS } from './en-US'
 import { getWebSpeakPreferredLanguage, isWebSpeakRuntime, registerHostLanguageSync, scopedKey } from '../webspeak'
+import { jaJP } from './ja-JP'
+import { koKR } from './ko-KR'
+import { deDE } from './de-DE'
+import { ruRU } from './ru-RU'
+import {
+  LAYOUT_LOCALIZED,
+  PHRASE_TRANSLATIONS,
+  SETTINGS_GROUP_LOCALIZED_LABELS,
+  SKIN_LOCALIZED_NAMES,
+  THEME_LOCALIZED_NAMES,
+  toTraditionalZh,
+  translatePhrase,
+  type NonZhEnLocale,
+} from './phrases'
 
-export type LocaleId = 'zh-CN' | 'en-US'
+export type { MessageKey } from './zh-CN'
+export { PHRASE_TRANSLATIONS, toTraditionalZh } from './phrases'
+
+export type LocaleId = 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP' | 'ko-KR' | 'de-DE' | 'ru-RU'
+
+export interface LocaleOption {
+  id: LocaleId
+  label: string
+  shortLabel: string
+  htmlLang: string
+}
+
+export const LOCALE_OPTIONS: readonly LocaleOption[] = [
+  { id: 'zh-CN', label: '简体中文', shortLabel: '简中', htmlLang: 'zh-CN' },
+  { id: 'zh-TW', label: '繁體中文', shortLabel: '繁中', htmlLang: 'zh-TW' },
+  { id: 'en-US', label: 'English', shortLabel: 'EN', htmlLang: 'en' },
+  { id: 'ja-JP', label: '日本語', shortLabel: '日本語', htmlLang: 'ja' },
+  { id: 'ko-KR', label: '한국어', shortLabel: '한국어', htmlLang: 'ko' },
+  { id: 'de-DE', label: 'Deutsch', shortLabel: 'DE', htmlLang: 'de' },
+  { id: 'ru-RU', label: 'Русский', shortLabel: 'RU', htmlLang: 'ru' },
+] as const
 
 const STORAGE_KEY = scopedKey('tsbot-locale')
 
-const DICTIONARIES: Record<LocaleId, Record<MessageKey, string>> = {
+export const DICTIONARIES: Record<LocaleId, Record<MessageKey, string>> = {
   'zh-CN': zhCN,
+  'zh-TW': zhTW,
   'en-US': enUS,
+  'ja-JP': jaJP,
+  'ko-KR': koKR,
+  'de-DE': deDE,
+  'ru-RU': ruRU,
+}
+
+function isNonZhEnLocale(loc: LocaleId): loc is NonZhEnLocale {
+  return loc === 'ja-JP' || loc === 'ko-KR' || loc === 'de-DE' || loc === 'ru-RU'
 }
 
 export function normalizeLocale(raw: string | null | undefined): LocaleId | null {
-  const val = String(raw || '').trim().toLowerCase()
+  const val = String(raw || '').trim().toLowerCase().replace(/_/g, '-')
   if (!val) return null
-  if (val === 'en' || val.startsWith('en-') || val.startsWith('en_')) return 'en-US'
-  if (val === 'zh' || val.startsWith('zh-') || val.startsWith('zh_')) return 'zh-CN'
+  if (
+    val === 'zh-tw' ||
+    val === 'zh-hk' ||
+    val === 'zh-mo' ||
+    val === 'zh-hant' ||
+    val.startsWith('zh-hant-') ||
+    val === 'tw' ||
+    val === 'hk' ||
+    val === 'mo'
+  ) {
+    return 'zh-TW'
+  }
+  if (
+    val === 'zh' ||
+    val === 'zh-cn' ||
+    val === 'zh-sg' ||
+    val === 'zh-hans' ||
+    val.startsWith('zh-hans-') ||
+    val.startsWith('zh-')
+  ) {
+    return 'zh-CN'
+  }
+  if (val === 'ja' || val === 'jp' || val.startsWith('ja-')) return 'ja-JP'
+  if (val === 'ko' || val === 'kr' || val.startsWith('ko-')) return 'ko-KR'
+  if (val === 'de' || val.startsWith('de-')) return 'de-DE'
+  if (val === 'ru' || val.startsWith('ru-')) return 'ru-RU'
+  if (val === 'en' || val.startsWith('en-')) return 'en-US'
   return null
 }
 
@@ -60,11 +129,17 @@ function safeSetStorage(key: string, value: string): void {
 }
 
 export const locale = ref<LocaleId>('zh-CN')
-export const isEn = computed(() => locale.value === 'en-US')
+/** Backward-compatible flag: true for all non-Chinese locales (en-US, ja-JP, ko-KR, de-DE, ru-RU). */
+export const isEn = computed(() => locale.value !== 'zh-CN' && locale.value !== 'zh-TW')
+export const isZh = computed(() => locale.value === 'zh-CN' || locale.value === 'zh-TW')
+export const localeMeta = computed<LocaleOption>(
+  () => LOCALE_OPTIONS.find((item) => item.id === locale.value) ?? LOCALE_OPTIONS[0],
+)
 
 function syncDocumentLang(next: LocaleId): void {
   if (typeof document !== 'undefined') {
-    document.documentElement.lang = next === 'en-US' ? 'en' : 'zh-CN'
+    const meta = LOCALE_OPTIONS.find((item) => item.id === next)
+    document.documentElement.lang = meta?.htmlLang ?? 'en'
   }
 }
 
@@ -99,14 +174,14 @@ export function setLocale(next: LocaleId): void {
 }
 
 export function toggleLocale(): LocaleId {
-  const next: LocaleId = locale.value === 'en-US' ? 'zh-CN' : 'en-US'
+  const next: LocaleId = isZh.value ? 'en-US' : 'zh-CN'
   setLocale(next)
   return next
 }
 
 export function t(key: MessageKey, params?: Record<string, string | number>): string {
-  const dict = DICTIONARIES[locale.value] || zhCN
-  let template: string = dict[key] ?? zhCN[key] ?? key
+  const dict = DICTIONARIES[locale.value] || enUS
+  let template: string = dict[key] ?? enUS[key] ?? zhCN[key] ?? key
   if (params) {
     for (const [k, v] of Object.entries(params)) {
       template = template.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v))
@@ -115,13 +190,33 @@ export function t(key: MessageKey, params?: Record<string, string | number>): st
   return template
 }
 
-/** Inline bilingual helper for component-local copy without bloating global keys. */
+/**
+ * Multi-locale inline helper for component-local copy.
+ * - zh-CN: Simplified Chinese (`zh`)
+ * - zh-TW: Traditional Chinese via `toTraditionalZh(zh)`
+ * - en-US: English (`en`)
+ * - ja-JP / ko-KR / de-DE / ru-RU: localized phrase translation with English fallback (never Chinese)
+ */
 export function bi(zh: string, en: string): string {
-  return locale.value === 'en-US' ? en : zh
+  const current = locale.value
+  if (current === 'zh-CN') return zh
+  if (current === 'zh-TW') return toTraditionalZh(zh)
+  if (current === 'en-US') return en
+  return translatePhrase(current, en)
 }
 
 export function useI18n() {
-  return { locale, isEn, t, bi, setLocale, toggleLocale }
+  return {
+    locale,
+    isEn,
+    isZh,
+    localeMeta,
+    locales: LOCALE_OPTIONS,
+    t,
+    bi,
+    setLocale,
+    toggleLocale,
+  }
 }
 
 export const THEME_EN: Record<string, { name: string; summary: string }> = {
@@ -175,7 +270,7 @@ export function formatSourceBadge(source: string | undefined | null): string {
   const key = String(source || '').toLowerCase()
   const entry = SOURCE_EN[key]
   if (!entry) return key ? key.toUpperCase() : ''
-  return locale.value === 'en-US' ? entry.en : entry.zh
+  return bi(entry.zh, entry.en)
 }
 
 export const SETTINGS_GROUP_EN: Record<string, { label: string; summary: string; description: string }> = {
@@ -226,8 +321,8 @@ export const SETTINGS_GROUP_EN: Record<string, { label: string; summary: string;
   },
   voice_behavior: {
     label: 'Voice Behavior',
-    summary: 'Voice ducking, loudnorm & empty-channel pause',
-    description: 'Balance track loudness (EBU R128), duck music volume when channel members speak, and auto-pause when everyone leaves the channel.',
+    summary: 'Voice ducking, loudnorm, auto-pause & announcements',
+    description: 'Balance track loudness (EBU R128), duck music volume when channel members speak, auto-pause when everyone leaves, and toggle automated channel chat notices.',
   },
   queue_behavior: {
     label: 'Queue & Uploads',
@@ -246,8 +341,8 @@ export const SETTINGS_GROUP_EN: Record<string, { label: string; summary: string;
   },
   music: {
     label: 'Bilibili & Cache',
-    summary: 'Max duration & download cache limits',
-    description: 'Configure built-in Bilibili playback duration limits and shared audio cache retention.',
+    summary: 'Source toggle, max duration & cache limits',
+    description: 'Enable or disable the built-in Bilibili source and configure playback duration limits and audio cache retention.',
   },
   web: {
     label: 'Branding',
@@ -269,13 +364,24 @@ export const SETTINGS_GROUP_EN: Record<string, { label: string; summary: string;
     summary: 'Optional TS3 ServerQuery fallback',
     description: 'Optional legacy TS3 ServerQuery credentials used only when direct description updates are unavailable.',
   },
+  levels: {
+    label: 'TS6 Level System',
+    summary: 'Online time tracking & auto server groups',
+    description: 'Poll online clients via TeamSpeak 6 WebQuery to track cumulative active hours and automatically grant server groups by threshold.',
+  },
 }
 
 export const SETTINGS_FIELD_EN: Record<string, { label: string; help?: string }> = {
   'web.app_name': { label: 'Console Display Name' },
   'web.log_level': { label: 'Web Log Level', help: 'Controls browser console verbosity.' },
+  'backend.bot_locale': {
+    label: 'Bot Chat Reply Language',
+    help: 'Language used for TeamSpeak & Discord bot chat replies, channel announcements, and embed cards.',
+  },
+  'backend.netease_enabled': { label: 'Enable Netease Cloud Music', help: 'Enable or disable NetEase Cloud Music search and playback; hides its tab in Search when disabled.' },
   'backend.netease_api_base': { label: 'Netease API URL', help: 'URL of your NeteaseCloudMusicApi instance (e.g. http://ncm-api:3000/).' },
   'backend.netease_default_quality': { label: 'Default Audio Quality', help: 'auto picks highest available with automatic fallback on risk control.' },
+  'backend.qqmusic_enabled': { label: 'Enable QQ Music', help: 'Enable or disable QQ Music search and playback; hides its tab in Search when disabled.' },
   'backend.qqmusic_default_quality': { label: 'Default Audio Quality', help: 'Applies to newly queued tracks (M4A, MP3 128, MP3 320).' },
   'backend.qqmusic_auto_renew_enabled': { label: 'Managed Auto-Renewal', help: 'Automatically renew QR-authorized QQ credentials every 24h or before expiry.' },
   'backend.kugou_enabled': { label: 'Enable Kugou Music', help: 'Built-in direct Kugou provider with search, KRC lyrics decoding, and optional QR login.' },
@@ -295,10 +401,14 @@ export const SETTINGS_FIELD_EN: Record<string, { label: string; help?: string }>
   'voice.ducking_release_ms': { label: 'Ducking Release (ms)', help: 'Ramp-up duration after speech ends (default 500ms).' },
   'voice.auto_pause_empty_channel': { label: 'Auto-Pause Empty Channel', help: 'Automatically pause when no listeners remain in the channel and resume when someone returns.' },
   'voice.loudnorm_enabled': { label: 'Loudness Normalization (Loudnorm)', help: 'Automatically balance perceived volume across tracks and sources (EBU R128) to prevent sudden loudness jumps.' },
+  'backend.chat_announce_enabled': { label: 'Automated Channel Announcements', help: 'Enable automated channel text broadcasts (track notices, unplayable or error skip notifications); direct replies to user chat commands still respond.' },
   'backend.saved_queues_enabled': { label: 'Enable Saved Queues', help: 'Save, replace, or append named queue presets from the Queue view or chat (!save / !load / !queues).' },
   'backend.auto_resume_queue_on_startup': { label: 'Auto-Resume Queue on Restart', help: 'Resume playback from the head of the persisted queue after a service restart.' },
   'backend.upload_media_enabled': { label: 'Enable Web Media Uploads', help: 'Allow drag-and-drop audio/video uploads for temporary playback (video audio tracks are auto-extracted).' },
   'backend.upload_media_max_mb': { label: 'Max Upload Size (MiB)', help: 'Maximum size per uploaded audio/video file (5-2048 MiB).' },
+  'backend.ytdlp_enabled': { label: 'Enable yt-dlp Source', help: 'Enable yt-dlp source (YouTube, SoundCloud, and 1,000+ supported sites); hides its tab in Search when disabled.' },
+  'backend.direct_url_enabled': { label: 'Enable Direct URL / Web Radio', help: 'Enable direct HTTP(S) audio and internet radio URLs; hides its tab in Search when disabled.' },
+  'backend.local_music_enabled': { label: 'Enable Local Audio Library', help: 'Enable local audio directory browsing and playback; hides its tab in Search when disabled.' },
   'backend.local_music_dir': { label: 'Local Music Directory', help: 'Root folder for local audio browsing (Docker mounts ./music:/app/music:ro). Supports sidecar .lrc lyrics.' },
   'backend.direct_url_allow_private': { label: 'Allow Private / LAN Direct URLs', help: 'Disabled by default to prevent SSRF. Enable only for trusted LAN radio/NAS streams.' },
   'backend.spotify_bridge_enabled': { label: 'Enable Spotify Link Bridge', help: 'Resolve Spotify track, playlist, and album URLs and bridge playback via an available music source.' },
@@ -319,6 +429,7 @@ export const SETTINGS_FIELD_EN: Record<string, { label: string; help?: string }>
   'backend.log_level': { label: 'Backend Log Level', help: 'Temporarily switch to DEBUG while troubleshooting.' },
   'backend.log_file': { label: 'Backend Log File' },
   'backend.api_tokens': { label: 'External API Tokens', help: 'Separate multiple Bearer tokens with commas.' },
+  'backend.bilibili_enabled': { label: 'Enable Bilibili Audio', help: 'Enable or disable Bilibili audio search and playback; hides its tab in Search when disabled.' },
   'backend.bilibili_max_duration_minutes': { label: 'Bilibili Max Duration (min)' },
   'backend.bilibili_audio_cache_ttl_hours': { label: 'Bilibili Cache TTL (hours)' },
   'backend.bilibili_audio_cache_max_mb': { label: 'Bilibili Cache Cap (MiB)' },
@@ -340,6 +451,9 @@ export const SETTINGS_FIELD_EN: Record<string, { label: string; help?: string }>
   'voice.ts3_channel_password': { label: 'Channel Password' },
   'voice.ts3_identity_file': { label: 'Identity File Path' },
   'voice.ts3_identity': { label: 'Identity Payload (optional)' },
+  'voice.ts3_avatar_enabled': { label: 'Enable Bot Avatar Upload', help: 'Enable or disable TeamSpeak bot avatar upload without deleting the uploaded image.' },
+  'voice.ts3_dynamic_cover_avatar': { label: 'Dynamic Album Cover Avatar', help: 'Dynamically set the currently playing track\'s album cover as the TeamSpeak bot avatar and restore the static avatar when stopped (requires avatar upload enabled).' },
+  'backend.ts_description_sync_enabled': { label: 'Sync Now-Playing to Description', help: 'Automatically sync the currently playing track and queue summary to the TeamSpeak client description.' },
   'voice.allow_direct_description': { label: 'Allow Direct Client Description Update' },
   'voice.description_title': { label: 'Client Description Title' },
   'voice.description_intro': { label: 'Client Description Intro' },
@@ -358,9 +472,21 @@ export const SETTINGS_FIELD_EN: Record<string, { label: string; help?: string }>
   'voice.discord_voice_channel_id': { label: 'Default Voice Channel ID', help: 'Auto-join on startup, or send !join in Discord text chat.' },
   'voice.discord_text_channel_id': { label: 'Default Text Channel ID', help: 'Optional; defaults to replying in the channel where a command was sent.' },
   'voice.discord_command_prefix': { label: 'Discord Command Prefix', help: 'e.g. ! for !play / !skip / !join / !leave (leave blank for prefix-less commands).' },
+  'voice.discord_auto_join_enabled': { label: 'Auto-Join Voice Channel on Play', help: 'Automatically join the caller\'s voice channel on play/add commands when not yet connected (manual !join / /join always works).' },
+  'voice.discord_voice_status_enabled': { label: 'Show Track in Voice Channel Status', help: 'Display the currently playing track in the Discord voice channel status bar (🎵 ...).' },
   'voice.discord_slash_commands_enabled': { label: 'Enable Discord Slash Commands', help: 'Register native Discord /slash commands (e.g. /play, /skip, /queue) with built-in autocomplete.' },
   'voice.discord_embed_player_enabled': { label: 'Enable Discord Embed Player', help: 'Post rich Now Playing embed cards with artwork and interactive buttons in Discord text channels.' },
   'voice.discord_auto_leave_seconds': { label: 'Discord Auto-Leave Timeout (sec)', help: 'Disconnect automatically after the voice channel stays empty or idle for this many seconds (0 disables).' },
+  'backend.levels_enabled': { label: 'Enable TS6 Level System', help: 'Track online client hours via TS6 WebQuery and automatically assign level server groups.' },
+  'backend.levels_webquery_url': { label: 'WebQuery Server URL', help: 'TeamSpeak 6 WebQuery HTTP endpoint URL (e.g. http://127.0.0.1:10080).' },
+  'backend.levels_api_key': { label: 'WebQuery API Key', help: 'API key for authenticating with the TeamSpeak 6 WebQuery endpoint.' },
+  'backend.levels_server_id': { label: 'Virtual Server ID', help: 'Target TeamSpeak virtual server ID (usually 1).' },
+  'backend.levels_poll_seconds': { label: 'Polling Interval (sec)', help: 'How often (in seconds) to poll online clients via WebQuery and accumulate active time.' },
+  'backend.levels_db': { label: 'Level Database Path', help: 'Path to the SQLite database file storing online time and level progress.' },
+  'backend.levels_thresholds': { label: 'Level Thresholds (JSON)', help: 'JSON mapping cumulative online hours to TeamSpeak server group IDs, e.g. {"10": 12, "50": 13}.' },
+  'backend.levels_protected_groups': { label: 'Protected Server Group IDs', help: 'Comma-separated server group IDs (include all admin groups such as 6) that the level system will not modify.' },
+  'backend.levels_excluded_uids': { label: 'Excluded Client UIDs', help: 'Comma-separated TeamSpeak client UIDs excluded from online time tracking and automatic level assignment.' },
+  'backend.levels_afk_channels': { label: 'AFK Channel IDs', help: 'Comma-separated AFK channel IDs where time spent is excluded from active online hours.' },
 }
 
 export const SETTINGS_OPTION_LABELS: Record<string, Record<string, { zh: string; en: string }>> = {
@@ -371,27 +497,141 @@ export const SETTINGS_OPTION_LABELS: Record<string, Record<string, { zh: string;
     qqmusic: { zh: 'QQ 音乐', en: 'QQ Music' },
     kugou: { zh: '酷狗音乐', en: 'Kugou Music' },
   },
+  'backend.bot_locale': {
+    'zh-CN': { zh: '简体中文 (zh-CN)', en: '简体中文 (zh-CN)' },
+    'zh-TW': { zh: '繁體中文 (zh-TW)', en: '繁體中文 (zh-TW)' },
+    'en-US': { zh: 'English (en-US)', en: 'English (en-US)' },
+    'ja-JP': { zh: '日本語 (ja-JP)', en: '日本語 (ja-JP)' },
+    'ko-KR': { zh: '한국어 (ko-KR)', en: '한국어 (ko-KR)' },
+    'de-DE': { zh: 'Deutsch (de-DE)', en: 'Deutsch (de-DE)' },
+    'ru-RU': { zh: 'Русский (ru-RU)', en: 'Русский (ru-RU)' },
+  },
 }
 
 export function formatSettingOption(fieldKey: string, option: string): string {
   const entry = SETTINGS_OPTION_LABELS[fieldKey]?.[option]
   if (!entry) return option
-  return locale.value === 'en-US' ? entry.en : entry.zh
+  if (fieldKey === 'backend.bot_locale') return entry.en
+  return bi(entry.zh, entry.en)
 }
 
 export function translateTheme(id: string, fallbackName: string, fallbackSummary: string) {
-  if (locale.value !== 'en-US') return { name: fallbackName, summary: fallbackSummary }
-  return THEME_EN[id] ?? { name: fallbackName, summary: fallbackSummary }
+  const current = locale.value
+  if (current === 'zh-CN') return { name: fallbackName, summary: fallbackSummary }
+  if (current === 'zh-TW') {
+    return {
+      name: toTraditionalZh(fallbackName),
+      summary: toTraditionalZh(fallbackSummary),
+    }
+  }
+  const en = THEME_EN[id]
+  if (isNonZhEnLocale(current)) {
+    const localizedName = THEME_LOCALIZED_NAMES[current]?.[id]
+    return {
+      name: localizedName ?? en?.name ?? fallbackName,
+      summary: en?.summary ?? fallbackSummary,
+    }
+  }
+  return en ?? { name: fallbackName, summary: fallbackSummary }
+}
+
+export function getThemeLabel(id: string, fallbackName = id, fallbackSummary = '') {
+  return translateTheme(id, fallbackName, fallbackSummary)
 }
 
 export function translateSkin(id: string, fallbackName: string, fallbackSummary: string) {
-  if (locale.value !== 'en-US') return { name: fallbackName, summary: fallbackSummary }
-  return SKIN_EN[id] ?? { name: fallbackName, summary: fallbackSummary }
+  const current = locale.value
+  if (current === 'zh-CN') return { name: fallbackName, summary: fallbackSummary }
+  if (current === 'zh-TW') {
+    return {
+      name: toTraditionalZh(fallbackName),
+      summary: toTraditionalZh(fallbackSummary),
+    }
+  }
+  const en = SKIN_EN[id]
+  if (isNonZhEnLocale(current)) {
+    const localizedName = SKIN_LOCALIZED_NAMES[current]?.[id]
+    return {
+      name: localizedName ?? en?.name ?? fallbackName,
+      summary: en?.summary ?? fallbackSummary,
+    }
+  }
+  return en ?? { name: fallbackName, summary: fallbackSummary }
 }
 
 export function translateLayout(id: string, fallbackName: string, fallbackShort: string, fallbackSummary: string) {
-  if (locale.value !== 'en-US') {
+  const current = locale.value
+  if (current === 'zh-CN') {
     return { name: fallbackName, shortName: fallbackShort, summary: fallbackSummary }
   }
-  return LAYOUT_EN[id] ?? { name: fallbackName, shortName: fallbackShort, summary: fallbackSummary }
+  if (current === 'zh-TW') {
+    return {
+      name: toTraditionalZh(fallbackName),
+      shortName: toTraditionalZh(fallbackShort),
+      summary: toTraditionalZh(fallbackSummary),
+    }
+  }
+  const en = LAYOUT_EN[id]
+  if (isNonZhEnLocale(current)) {
+    const localized = LAYOUT_LOCALIZED[current]?.[id]
+    return {
+      name: localized?.name ?? en?.name ?? fallbackName,
+      shortName: localized?.shortName ?? en?.shortName ?? fallbackShort,
+      summary: en?.summary ?? fallbackSummary,
+    }
+  }
+  return en ?? { name: fallbackName, shortName: fallbackShort, summary: fallbackSummary }
+}
+
+export function getSettingsGroupText(
+  id: string,
+  fallback: { label: string; summary: string; description: string },
+): { label: string; summary: string; description: string } {
+  const current = locale.value
+  if (current === 'zh-CN') return fallback
+  if (current === 'zh-TW') {
+    return {
+      label: toTraditionalZh(fallback.label),
+      summary: toTraditionalZh(fallback.summary),
+      description: toTraditionalZh(fallback.description),
+    }
+  }
+  const en = SETTINGS_GROUP_EN[id]
+  if (isNonZhEnLocale(current)) {
+    const localizedLabel = SETTINGS_GROUP_LOCALIZED_LABELS[current]?.[id]
+    return {
+      label: localizedLabel ?? en?.label ?? fallback.label,
+      summary: en?.summary ?? fallback.summary,
+      description: en?.description ?? fallback.description,
+    }
+  }
+  return en ?? fallback
+}
+
+export function getSettingsFieldText(
+  key: string,
+  fallback: { label: string; help?: string },
+): { label: string; help: string } {
+  const current = locale.value
+  if (current === 'zh-CN') {
+    return { label: fallback.label, help: fallback.help ?? '' }
+  }
+  if (current === 'zh-TW') {
+    return {
+      label: toTraditionalZh(fallback.label),
+      help: fallback.help ? toTraditionalZh(fallback.help) : '',
+    }
+  }
+  const en = SETTINGS_FIELD_EN[key]
+  if (isNonZhEnLocale(current)) {
+    const enLabel = en?.label ?? fallback.label
+    return {
+      label: translatePhrase(current, enLabel),
+      help: en?.help ?? fallback.help ?? '',
+    }
+  }
+  return {
+    label: en?.label ?? fallback.label,
+    help: en?.help ?? fallback.help ?? '',
+  }
 }

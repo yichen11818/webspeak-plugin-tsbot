@@ -1,8 +1,10 @@
 const READ_EXACT = new Set([
   '/voice/status',
   '/voice/fx',
+  '/voice/sleep-timer',
   '/queue',
   '/history',
+  '/history/stats',
   '/search',
   '/playlist/detail',
   '/netease/song/url',
@@ -60,6 +62,8 @@ const WRITE_POST_EXACT = new Set([
   '/queue/bilibili',
   '/queue/bilibili/collection',
   '/queue/reorder',
+  '/queue/deduplicate',
+  '/queue/shuffle-order',
   '/sources/ytdlp/resolve',
   '/queue/ytdlp',
   '/queue/url',
@@ -200,7 +204,7 @@ export function classifyRoute(method, rawPathname, cfg = {}) {
   }
 
   if (upperMethod === 'PUT') {
-    if (pathname === '/voice/volume') {
+    if (pathname === '/voice/volume' || pathname === '/voice/sleep-timer') {
       return { action: 'proxy', requiresControl: true, forwardNeteaseCookie: false };
     }
     if (pathname === '/voice/fx') {
@@ -225,7 +229,12 @@ export function classifyRoute(method, rawPathname, cfg = {}) {
   }
 
   if (upperMethod === 'DELETE') {
-    if (pathname === '/queue' || /^\/queue\/[0-9]+$/.test(pathname) || /^\/saved-queues\/[0-9]+$/.test(pathname)) {
+    if (
+      pathname === '/queue' ||
+      pathname === '/voice/sleep-timer' ||
+      /^\/queue\/[0-9]+$/.test(pathname) ||
+      /^\/saved-queues\/[0-9]+$/.test(pathname)
+    ) {
       return { action: 'proxy', requiresControl: true, forwardNeteaseCookie: false };
     }
     return { action: 'deny', status: 404, code: 'ROUTE_NOT_ALLOWED', message: 'Route not allowed' };

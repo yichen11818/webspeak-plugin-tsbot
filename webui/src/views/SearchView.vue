@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { artworkUrl } from '../utils/artwork'
-import { ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { apiGet, apiPost } from '../api'
 import { 
@@ -20,6 +20,8 @@ import {
   ThumbsUp,
   Coins,
   Library,
+  Layers,
+  AlertTriangle,
   X
 } from 'lucide-vue-next'
 import EmptyState from '../components/EmptyState.vue'
@@ -27,7 +29,27 @@ import LoadingSpinner from '../components/LoadingSpinner.vue'
 import FloatingErrorToast from '../components/FloatingErrorToast.vue'
 import UniversalSourcePanel from '../components/UniversalSourcePanel.vue'
 import ExtendedSourcesPanel from '../components/ExtendedSourcesPanel.vue'
-import { looksLikeShareText } from '../utils/shareDetect'
+import { detectSharePlatform, isSharePlatformEnabled, type ShareSourceFlags } from '../utils/shareDetect'
+import {
+  canUseAggregatedSearch,
+  DEFAULT_SOURCE_FEATURES,
+  getEnabledSearchableSources,
+  getEnabledSearchPlatforms,
+  hasAnyUniversalSource,
+  parseSourceFeatures,
+  resolveSelectedPlatform,
+  type AggregatedSourceId,
+  type SearchPlatformId,
+  type SourceFeatureFlags,
+} from '../utils/sourceFeatures'
+import {
+  buildAggregatedEnqueueRequest,
+  buildAggregatedSearchUrl,
+  interleaveAggregatedResults,
+  normalizeAggregatedSourceItems,
+  type AggregatedSourceSummary,
+  type AggregatedTrack,
+} from '../utils/aggregatedSearch'
 import { useI18n } from '../i18n'
 import { getFavoriteSongKey, getFavoriteSongs, isFavoriteSong, toggleFavoriteSong } from '../utils/favorites'
 import { buildNeteaseQueuePayload } from '../utils/queue'
@@ -49,26 +71,138 @@ const showSuggestions = ref(false)
 const isSearchFocused = ref(false)
 const defaultKeyword = ref('')
 const { t, bi } = useI18n()
-const selectedPlatform = ref<'netease' | 'qqmusic' | 'kugou' | 'jellyfin' | 'bilibili' | 'ytdlp' | 'url' | 'local' | 'upload'>('netease')
-const kugouEnabled = ref(true)
-const jellyfinEnabled = ref(false)
-const uploadMediaEnabled = ref(false)
+const selectedPlatform = ref<SearchPlatformId>('all')
+const sourceFeatures = ref<SourceFeatureFlags>({ ...DEFAULT_SOURCE_FEATURES })
+const neteaseEnabled = computed(() => sourceFeatures.value.netease_enabled)
+const qqmusicEnabled = computed(() => sourceFeatures.value.qqmusic_enabled)
+const bilibiliEnabled = computed(() => sourceFeatures.value.bilibili_enabled)
+const kugouEnabled = computed(() => sourceFeatures.value.kugou_enabled)
+const jellyfinEnabled = computed(() => sourceFeatures.value.jellyfin_enabled)
+const ytdlpEnabled = computed(() => sourceFeatures.value.ytdlp_enabled)
+const directUrlEnabled = computed(() => sourceFeatures.value.direct_url_enabled)
+const localMusicEnabled = computed(() => sourceFeatures.value.local_music_enabled)
+const uploadMediaEnabled = computed(() => sourceFeatures.value.upload_media_enabled)
+const spotifyBridgeEnabled = computed(() => sourceFeatures.value.spotify_bridge_enabled)
+const enabledPlatforms = computed(() => getEnabledSearchPlatforms(sourceFeatures.value))
+const enabledSearchableSources = computed(() => getEnabledSearchableSources(sourceFeatures.value))
+const canAggregate = computed(() => canUseAggregatedSearch(sourceFeatures.value))
+const hasEnabledPlatforms = computed(() => enabledPlatforms.value.length > 0)
+const hasUniversalSource = computed(() => hasAnyUniversalSource(sourceFeatures.value))
+
+// Aggregated multi-source search state
+const aggregatedResults = ref<AggregatedTrack[]>([])
+const aggregatedSummaries = ref<AggregatedSourceSummary[]>([])
+const aggregatedFilter = ref<'all' | AggregatedSourceId>('all')
+const aggregatedBusyKey = ref('')
+let searchRequestSeq = 0
+
+const filteredAggregatedResults = computed(() => {
+  if (aggregatedFilter.value === 'all') return aggregatedResults.value
+  return aggregatedResults.value.filter((item) => item.source === aggregatedFilter.value)
+})
+
+const hasSearchResults = computed(() =>
+  selectedPlatform.value === 'all' ? aggregatedResults.value.length > 0 : songs.value.length > 0,
+)
+
+const SOURCE_BADGE_CLASS: Record<AggregatedSourceId, string> = {
+  netease: 'bg-red-500/10 text-red-500 border-red-500/25',
+  qqmusic: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/25',
+  kugou: 'bg-sky-500/10 text-sky-500 border-sky-500/25',
+  jellyfin: 'bg-violet-500/10 text-violet-500 border-violet-500/25',
+  bilibili: 'bg-[#fb7299]/12 text-[#fb7299] border-[#fb7299]/30',
+  ytdlp: 'bg-amber-500/10 text-amber-500 border-amber-500/25',
+  local: 'bg-slate-500/10 text-slate-500 border-slate-500/25',
+}
+
+const SOURCE_DOT_CLASS: Record<AggregatedSourceId, string> = {
+  netease: 'bg-red-500',
+  qqmusic: 'bg-emerald-500',
+  kugou: 'bg-sky-500',
+  jellyfin: 'bg-violet-500',
+  bilibili: 'bg-[#fb7299]',
+  ytdlp: 'bg-amber-500',
+  local: 'bg-slate-500',
+}
+
+function sourceLabel(src: AggregatedSourceId): string {
+  switch (src) {
+    case 'netease': return t('source.netease')
+    case 'qqmusic': return t('source.qqmusic')
+    case 'kugou': return t('source.kugou')
+    case 'jellyfin': return t('source.jellyfin')
+    case 'bilibili': return t('source.bilibili')
+    case 'ytdlp': return t('source.ytdlp')
+    case 'local': return t('source.local')
+  }
+}
+
+function selectPlatform(platform: SearchPlatformId) {
+  if (selectedPlatform.value === platform) return
+  selectedPlatform.value = platform
+  searchRequestSeq++
+  loading.value = false
+  loadingMore.value = false
+  songs.value = []
+  aggregatedResults.value = []
+  aggregatedSummaries.value = []
+  aggregatedFilter.value = 'all'
+  hasMore.value = false
+  error.value = ''
+  suggestions.value = []
+  showSuggestions.value = false
+  if (
+    keywords.value.trim() &&
+    (platform === 'all' || platform === 'netease' || platform === 'qqmusic' || platform === 'bilibili')
+  ) {
+    void search()
+  }
+}
+const shareSourceFlags = computed<ShareSourceFlags>(() => ({
+  neteaseEnabled: neteaseEnabled.value,
+  qqmusicEnabled: qqmusicEnabled.value,
+  bilibiliEnabled: bilibiliEnabled.value,
+  kugouEnabled: kugouEnabled.value,
+  ytdlpEnabled: ytdlpEnabled.value,
+  spotifyBridgeEnabled: spotifyBridgeEnabled.value,
+}))
+const detectedSharePlatform = computed(() => detectSharePlatform(keywords.value))
+const canResolveShareText = computed(() =>
+  isSharePlatformEnabled(detectedSharePlatform.value, shareSourceFlags.value),
+)
+const isDetectedShareDisabled = computed(() =>
+  detectedSharePlatform.value !== null && !canResolveShareText.value,
+)
 const uploadMediaMaxMb = ref(200)
 const qqMusicConfigured = ref(false)
 const isUniversalPlatform = () => selectedPlatform.value === 'ytdlp' || selectedPlatform.value === 'url' || selectedPlatform.value === 'local'
 const isExtendedPlatform = () => selectedPlatform.value === 'kugou' || selectedPlatform.value === 'jellyfin' || selectedPlatform.value === 'upload'
 
+function syncSelectedPlatform() {
+  const next = resolveSelectedPlatform(selectedPlatform.value, sourceFeatures.value)
+  if (next && next !== selectedPlatform.value) {
+    selectedPlatform.value = next
+    songs.value = []
+    aggregatedResults.value = []
+    aggregatedSummaries.value = []
+    aggregatedFilter.value = 'all'
+    error.value = ''
+    suggestions.value = []
+    showSuggestions.value = false
+  }
+}
+
 async function loadFeatureFlags() {
   try {
     const res = await apiGet<any>('/features')
-    kugouEnabled.value = res?.kugou_enabled !== false
-    jellyfinEnabled.value = Boolean(res?.jellyfin_enabled)
-    uploadMediaEnabled.value = Boolean(res?.upload_media_enabled)
+    sourceFeatures.value = parseSourceFeatures(res)
     qqMusicConfigured.value = Boolean(res?.qqmusic_configured)
     const maxMb = Number(res?.upload_media_max_mb)
     if (Number.isFinite(maxMb) && maxMb > 0) uploadMediaMaxMb.value = maxMb
   } catch {
     // Keep defaults on error
+  } finally {
+    syncSelectedPlatform()
   }
 }
 function onUniversalStatus(msg: string) {
@@ -143,13 +277,20 @@ function clearSearchHistory() {
 }
 
 async function search(isLoadMore = false) {
-  if (!keywords.value.trim()) return
-  
+  if (!hasEnabledPlatforms.value || !keywords.value.trim()) return
+
+  const reqId = ++searchRequestSeq
+  const activePlatform = selectedPlatform.value
+
   if (!isLoadMore) {
     loading.value = true
     error.value = ''
     status.value = ''
     songs.value = []
+    aggregatedResults.value = []
+    aggregatedSummaries.value = []
+    aggregatedFilter.value = 'all'
+    hasMore.value = false
     currentPage.value = 1
     // 添加到搜索历史
     addToSearchHistory(keywords.value.trim())
@@ -162,13 +303,14 @@ async function search(isLoadMore = false) {
   showSuggestions.value = false
 
   // App share copy / short link auto-resolution
-  if (!isLoadMore && looksLikeShareText(keywords.value)) {
+  if (!isLoadMore && canResolveShareText.value) {
     try {
       const resolved = await apiPost<any>('/resolve/share', {
         text: keywords.value.trim(),
         enqueue: true,
         play_now: true,
       })
+      if (reqId !== searchRequestSeq) return
       if (resolved?.matched && resolved?.enqueued) {
         if (resolved.kind === 'playlist' || resolved.kind === 'album') {
           const added = Number(resolved.added || 0)
@@ -190,6 +332,7 @@ async function search(isLoadMore = false) {
         return
       }
     } catch (e: any) {
+      if (reqId !== searchRequestSeq) return
       error.value = String(e?.message ?? e)
       loading.value = false
       return
@@ -197,8 +340,50 @@ async function search(isLoadMore = false) {
   }
   
   try {
-    if (selectedPlatform.value === 'bilibili') {
+    if (activePlatform === 'all') {
+      const sources = [...enabledSearchableSources.value]
+      const demoCoverUrl = `${import.meta.env.BASE_URL}demo-cover.svg`
+      const settled = await Promise.allSettled(
+        sources.map((src) => apiGet<any>(buildAggregatedSearchUrl(src, keywords.value, 8))),
+      )
+      if (reqId !== searchRequestSeq) return
+
+      const buckets: Partial<Record<AggregatedSourceId, AggregatedTrack[]>> = {}
+      const summaries: AggregatedSourceSummary[] = []
+      let okSources = 0
+
+      settled.forEach((outcome, idx) => {
+        const src = sources[idx]
+        if (outcome.status === 'fulfilled') {
+          okSources++
+          const normalized = normalizeAggregatedSourceItems(src, outcome.value, {
+            demoMode: DEMO_MODE,
+            demoCoverUrl,
+          })
+          buckets[src] = normalized
+          summaries.push({ source: src, status: 'ok', count: normalized.length })
+        } else {
+          const reason = outcome.reason
+          summaries.push({
+            source: src,
+            status: 'error',
+            count: 0,
+            error: String(reason?.message ?? reason ?? bi('请求失败', 'Request failed')),
+          })
+        }
+      })
+
+      aggregatedSummaries.value = summaries
+      aggregatedResults.value = interleaveAggregatedResults(buckets, sources)
+      hasMore.value = false
+      if (okSources === 0 && summaries.length > 0) {
+        error.value = summaries
+          .map((s) => `${sourceLabel(s.source)}: ${s.error || bi('请求失败', 'Request failed')}`)
+          .join('；')
+      }
+    } else if (activePlatform === 'bilibili') {
       const res = await apiGet<{ items: any[]; has_more: boolean }>(`/bilibili/search/videos?keywords=${encodeURIComponent(keywords.value)}&limit=${pageSize.value}&page=${currentPage.value}`)
+      if (reqId !== searchRequestSeq) return
       const newSongs = res?.items || []
 
       if (isLoadMore) {
@@ -208,8 +393,9 @@ async function search(isLoadMore = false) {
       }
 
       hasMore.value = !!res?.has_more
-    } else if (selectedPlatform.value === 'qqmusic') {
+    } else if (activePlatform === 'qqmusic') {
       const res = await apiGet<{ songs: any[] }>(`/qqmusic/search/songs?keywords=${encodeURIComponent(keywords.value)}&limit=${pageSize.value}&page=${currentPage.value}`)
+      if (reqId !== searchRequestSeq) return
       const newSongs = res?.songs || []
       
       if (isLoadMore) {
@@ -223,6 +409,7 @@ async function search(isLoadMore = false) {
     } else {
       const offset = (currentPage.value - 1) * pageSize.value
       const res = await apiGet<{ raw: any }>(`/search?keywords=${encodeURIComponent(keywords.value)}&limit=${pageSize.value}&offset=${offset}`)
+      if (reqId !== searchRequestSeq) return
       const newSongs = res?.raw?.result?.songs || []
       
       if (isLoadMore) {
@@ -236,14 +423,17 @@ async function search(isLoadMore = false) {
       hasMore.value = songs.value.length < total && newSongs.length === pageSize.value
     }
   } catch (e: any) {
+    if (reqId !== searchRequestSeq) return
     error.value = String(e?.message ?? e)
     // 如果加载更多失败，回退页码
     if (isLoadMore) {
       currentPage.value--
     }
   } finally {
-    loading.value = false
-    loadingMore.value = false
+    if (reqId === searchRequestSeq) {
+      loading.value = false
+      loadingMore.value = false
+    }
   }
 }
 
@@ -253,7 +443,7 @@ async function loadMore() {
 }
 
 async function getSuggestions() {
-  if (selectedPlatform.value !== 'netease') {
+  if (!(selectedPlatform.value === 'netease' || (selectedPlatform.value === 'all' && neteaseEnabled.value))) {
     suggestions.value = []
     showSuggestions.value = false
     return
@@ -305,6 +495,43 @@ function selectHotSearch(hotItem: any) {
   search()
 }
 
+async function enqueueAggregated(track: AggregatedTrack, playNow: boolean) {
+  if (track.source === 'bilibili') {
+    const pages = Number(track.raw?.page_count || 0)
+    if (pages > 1) {
+      pageChoice.value = {
+        song: track.raw,
+        playNow,
+        pages,
+        title: track.title,
+        durationMs: track.durationMs,
+        forceBilibili: true,
+      }
+      return
+    }
+  }
+  const busyKey = `${track.uid}:${playNow ? 'p' : 'q'}`
+  aggregatedBusyKey.value = busyKey
+  error.value = ''
+  status.value = ''
+  try {
+    const { endpoint, payload } = buildAggregatedEnqueueRequest(track, playNow)
+    const res = await apiPost<any>(endpoint, payload)
+    const idLabel = res?.id ? ` #${res.id}` : ''
+    status.value = playNow
+      ? bi(`正在播放「${track.title}」${idLabel}`, `Now playing "${track.title}"${idLabel}`)
+      : bi(`已加入队列「${track.title}」${idLabel}`, `Queued "${track.title}"${idLabel}`)
+    setTimeout(() => {
+      status.value = ''
+    }, 3000)
+  } catch (e: any) {
+    const msg = String(e?.message ?? e)
+    showActionError(playNow ? bi(`点歌失败: ${msg}`, `Failed to play track: ${msg}`) : bi(`添加到队列失败: ${msg}`, `Failed to add to queue: ${msg}`))
+  } finally {
+    if (aggregatedBusyKey.value === busyKey) aggregatedBusyKey.value = ''
+  }
+}
+
 async function enqueue(song: any, playNow: boolean, allPages = false) {
   if (selectedPlatform.value === 'bilibili' && !allPages) {
     const pages = Number(song?.page_count || 0)
@@ -322,11 +549,11 @@ async function enqueue(song: any, playNow: boolean, allPages = false) {
   await runEnqueue(song, playNow, allPages)
 }
 
-async function runEnqueue(song: any, playNow: boolean, allPages = false) {
+async function runEnqueue(song: any, playNow: boolean, allPages = false, forceBilibili = false) {
   error.value = ''
   status.value = ''
   try {
-    if (selectedPlatform.value === 'bilibili') {
+    if (forceBilibili || selectedPlatform.value === 'bilibili') {
       const videoId = getBilibiliVideoId(song)
       if (!videoId) {
         throw new Error(bi('未找到 B 站视频 ID', 'Bilibili video ID not found'))
@@ -471,14 +698,14 @@ async function chooseCurrentPage() {
   const choice = pageChoice.value
   pageChoice.value = null
   if (!choice) return
-  await runEnqueue(choice.song, choice.playNow, false)
+  await runEnqueue(choice.song, choice.playNow, false, Boolean(choice.forceBilibili))
 }
 
 async function chooseAllPages() {
   const choice = pageChoice.value
   pageChoice.value = null
   if (!choice) return
-  await runEnqueue(choice.song, choice.playNow, true)
+  await runEnqueue(choice.song, choice.playNow, true, Boolean(choice.forceBilibili))
 }
 
 function chooseSpecificPage() {
@@ -762,6 +989,9 @@ function formatSongDuration(song: any): string {
 }
 
 function getSearchPlaceholder(): string {
+  if (selectedPlatform.value === 'all') {
+    return t('search.placeholderAll')
+  }
   if (selectedPlatform.value === 'bilibili') {
     return t('search.placeholderBili')
   }
@@ -797,15 +1027,15 @@ function handleBlur() {
 }
 
 // 页面加载时初始化
-import { onMounted } from 'vue'
-
-onMounted(() => {
-  void loadFeatureFlags()
-  loadHotSearches()
-  loadDefaultKeyword()
+onMounted(async () => {
   refreshFavoriteSongIds()
   loadSearchHistory()
-  if (DEMO_MODE) {
+  await loadFeatureFlags()
+  if (neteaseEnabled.value) {
+    void loadHotSearches()
+    void loadDefaultKeyword()
+  }
+  if (DEMO_MODE && hasEnabledPlatforms.value && !isUniversalPlatform() && !isExtendedPlatform()) {
     keywords.value = 'TSBot'
     void search()
   }
@@ -822,12 +1052,26 @@ onMounted(() => {
       </h1>
       
       <!-- Platform selector -->
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div v-if="hasEnabledPlatforms" class="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-sm font-medium text-gray-700">{{ t('search.platformLabel') }}</span>
           <div class="flex flex-wrap bg-gray-100 rounded-lg p-1 gap-0.5">
             <button
-              @click="selectedPlatform = 'netease'"
+              v-if="canAggregate"
+              @click="selectPlatform('all')"
+              :class="[
+                'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200',
+                selectedPlatform === 'all'
+                  ? 'bg-white text-blue-600 shadow-sm'
+                  : 'text-gray-600 hover:text-gray-900'
+              ]"
+            >
+              <Layers :size="14" />
+              {{ t('source.all') }}
+            </button>
+            <button
+              v-if="neteaseEnabled"
+              @click="selectPlatform('netease')"
               :class="[
                 'px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200',
                 selectedPlatform === 'netease' 
@@ -838,7 +1082,8 @@ onMounted(() => {
               {{ t('source.netease') }}
             </button>
             <button
-              @click="selectedPlatform = 'qqmusic'"
+              v-if="qqmusicEnabled"
+              @click="selectPlatform('qqmusic')"
               :class="[
                 'px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200',
                 selectedPlatform === 'qqmusic' 
@@ -850,7 +1095,7 @@ onMounted(() => {
             </button>
             <button
               v-if="kugouEnabled"
-              @click="selectedPlatform = 'kugou'"
+              @click="selectPlatform('kugou')"
               :class="[
                 'px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200',
                 selectedPlatform === 'kugou'
@@ -862,7 +1107,7 @@ onMounted(() => {
             </button>
             <button
               v-if="jellyfinEnabled"
-              @click="selectedPlatform = 'jellyfin'"
+              @click="selectPlatform('jellyfin')"
               :class="[
                 'px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200',
                 selectedPlatform === 'jellyfin'
@@ -873,7 +1118,8 @@ onMounted(() => {
               {{ t('source.jellyfin') }}
             </button>
             <button
-              @click="selectedPlatform = 'bilibili'"
+              v-if="bilibiliEnabled"
+              @click="selectPlatform('bilibili')"
               :class="[
                 'px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200',
                 selectedPlatform === 'bilibili' 
@@ -884,7 +1130,8 @@ onMounted(() => {
               {{ t('source.bilibili') }}
             </button>
             <button
-              @click="selectedPlatform = 'ytdlp'"
+              v-if="ytdlpEnabled"
+              @click="selectPlatform('ytdlp')"
               :class="[
                 'px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200',
                 selectedPlatform === 'ytdlp' 
@@ -895,7 +1142,8 @@ onMounted(() => {
               {{ t('source.ytdlp') }}
             </button>
             <button
-              @click="selectedPlatform = 'url'"
+              v-if="directUrlEnabled"
+              @click="selectPlatform('url')"
               :class="[
                 'px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200',
                 selectedPlatform === 'url' 
@@ -906,7 +1154,8 @@ onMounted(() => {
               {{ t('source.url') }}
             </button>
             <button
-              @click="selectedPlatform = 'local'"
+              v-if="localMusicEnabled"
+              @click="selectPlatform('local')"
               :class="[
                 'px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200',
                 selectedPlatform === 'local' 
@@ -918,7 +1167,7 @@ onMounted(() => {
             </button>
             <button
               v-if="uploadMediaEnabled"
-              @click="selectedPlatform = 'upload'"
+              @click="selectPlatform('upload')"
               :class="[
                 'px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200',
                 selectedPlatform === 'upload'
@@ -965,7 +1214,7 @@ onMounted(() => {
       </div>
       
       <!-- Search bar -->
-      <div v-if="!isUniversalPlatform() && !isExtendedPlatform()" class="relative max-w-2xl">
+      <div v-if="hasEnabledPlatforms && !isUniversalPlatform() && !isExtendedPlatform()" class="relative max-w-2xl">
         <div class="relative group">
           <Search :size="20" class="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
           <input
@@ -985,11 +1234,17 @@ onMounted(() => {
             class="absolute right-2 top-1/2 transform -translate-y-1/2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-1.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
           >
             <Loader2 v-if="loading" :size="16" class="animate-spin" />
-            <span v-else>{{ looksLikeShareText(keywords) ? bi('识别点歌', 'Resolve') : t('search.button') }}</span>
+            <span v-else>{{ canResolveShareText ? bi('识别点歌', 'Resolve') : t('search.button') }}</span>
           </button>
         </div>
-        <p v-if="looksLikeShareText(keywords)" class="mt-1.5 text-xs text-blue-600">
+        <p v-if="canResolveShareText" class="mt-1.5 text-xs text-blue-600">
           {{ bi('已检测到 App 分享文案或短链，回车 / 点击按钮将自动解析歌曲或歌单并点播', 'Detected share copy or short link — press Enter or click Resolve to queue automatically') }}
+        </p>
+        <p v-else-if="isDetectedShareDisabled" class="mt-1.5 text-xs text-amber-600">
+          {{ detectedSharePlatform === 'spotify'
+            ? bi('已检测到 Spotify 链接，但 Spotify 链接桥接已在设置中停用', 'Detected a Spotify link, but Spotify Link Bridge is disabled in Settings')
+            : bi('已检测到分享链接，但对应音源已在设置中停用', 'Detected a share link, but its music source is disabled in Settings')
+          }}
         </p>
         
         <!-- Search suggestions and history -->
@@ -1039,13 +1294,34 @@ onMounted(() => {
       </div>
     </div>
 
+    <!-- All sources disabled empty state -->
+    <div v-if="!hasEnabledPlatforms" class="flex-1 overflow-y-auto px-4 md:px-6 py-12 pb-24 flex items-center justify-center">
+      <EmptyState
+        :icon="Settings"
+        :title="bi('当前未启用任何音源', 'No Music Sources Enabled')"
+        :description="bi('所有音乐平台与通用音源均已在设置中停用，请前往「设置」至少启用一个音源。', 'All music platforms and universal sources are currently disabled. Enable at least one source in Settings.')"
+      >
+        <RouterLink
+          to="/settings"
+          class="btn-primary inline-flex items-center gap-2"
+        >
+          <Settings :size="16" />
+          {{ bi('前往设置', 'Open Settings') }}
+        </RouterLink>
+      </EmptyState>
+    </div>
+
     <!-- Universal Source Content (yt-dlp / Direct URL / Local Library) -->
-    <div v-if="selectedPlatform === 'ytdlp' || selectedPlatform === 'url' || selectedPlatform === 'local'" class="flex-1 overflow-y-auto pb-24 scrollbar-thin">
+    <div v-else-if="hasUniversalSource && (selectedPlatform === 'ytdlp' || selectedPlatform === 'url' || selectedPlatform === 'local')" class="flex-1 overflow-y-auto pb-24 scrollbar-thin">
       <div v-if="status" class="mx-6 mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
         {{ status }}
       </div>
       <UniversalSourcePanel
         :mode="selectedPlatform"
+        :ytdlp-enabled="ytdlpEnabled"
+        :direct-url-enabled="directUrlEnabled"
+        :local-music-enabled="localMusicEnabled"
+        @update:mode="selectedPlatform = $event"
         @status="onUniversalStatus"
         @error="onUniversalError"
       />
@@ -1147,7 +1423,7 @@ onMounted(() => {
       
       <!-- Empty state -->
       <EmptyState
-        v-else-if="!songs.length && !error && keywords && !loading"
+        v-else-if="!hasSearchResults && !error && keywords && !loading"
         :icon="Music"
         :title="bi('未找到相关内容', 'No results found')"
         :description="bi('尝试使用不同的关键词重新搜索', 'Try searching with different keywords')"
@@ -1156,17 +1432,35 @@ onMounted(() => {
       />
       
       <!-- Initial state -->
-      <div v-else-if="!songs.length && !keywords" class="space-y-8 max-w-4xl mx-auto mt-4">
+      <div v-else-if="!hasSearchResults && !keywords" class="space-y-8 max-w-4xl mx-auto mt-4">
         <div class="text-center py-8">
            <div class="w-16 h-16 bg-blue-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-blue-500">
-             <Search :size="32" />
+             <Layers v-if="selectedPlatform === 'all'" :size="32" />
+             <Search v-else :size="32" />
            </div>
-           <h2 class="text-lg font-bold text-gray-900">{{ bi('开始搜索内容', 'Start Searching') }}</h2>
-           <p class="text-gray-500 text-sm mt-1">{{ bi('点歌、找视频、直接播放', 'Request songs, find videos, and play right away') }}</p>
+           <h2 class="text-lg font-bold text-gray-900">
+             {{ selectedPlatform === 'all' ? bi('全平台聚合搜索', 'Multi-Source Aggregated Search') : bi('开始搜索内容', 'Start Searching') }}
+           </h2>
+           <p class="text-gray-500 text-sm mt-1">
+             {{ selectedPlatform === 'all'
+               ? bi('一次搜索，同时检索所有已启用的音乐与媒体音源', 'Search all enabled music and media sources simultaneously')
+               : bi('点歌、找视频、直接播放', 'Request songs, find videos, and play right away')
+             }}
+           </p>
+           <div v-if="selectedPlatform === 'all' && enabledSearchableSources.length" class="mt-4 flex flex-wrap items-center justify-center gap-2">
+             <span
+               v-for="src in enabledSearchableSources"
+               :key="src"
+               :class="['inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium', SOURCE_BADGE_CLASS[src]]"
+             >
+               <span :class="['h-1.5 w-1.5 rounded-full', SOURCE_DOT_CLASS[src]]" />
+               {{ sourceLabel(src) }}
+             </span>
+           </div>
         </div>
         
         <!-- Hot searches -->
-        <div v-if="selectedPlatform === 'netease' && hotSearches.length > 0">
+        <div v-if="(selectedPlatform === 'netease' || (selectedPlatform === 'all' && neteaseEnabled)) && hotSearches.length > 0">
           <h3 class="text-sm font-bold text-gray-900 uppercase tracking-wider mb-4 flex items-center gap-2">
             <span class="w-1 h-4 bg-red-500 rounded-full"></span>
             {{ bi('热门搜索', 'Trending Searches') }}
@@ -1182,6 +1476,218 @@ onMounted(() => {
               <span class="group-hover:text-blue-600">{{ hotItem.first || hotItem.keyword || hotItem }}</span>
             </button>
           </div>
+        </div>
+      </div>
+
+      <!-- Aggregated multi-source results -->
+      <div v-else-if="selectedPlatform === 'all'" class="max-w-6xl mx-auto space-y-4 fade-in">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div class="flex items-center gap-2">
+            <h3 class="text-lg font-bold text-gray-900">{{ bi('聚合搜索结果', 'Aggregated Results') }}</h3>
+            <span class="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-md font-mono tabular-nums">
+              {{ filteredAggregatedResults.length }}
+            </span>
+          </div>
+          <span class="text-xs text-gray-400">
+            {{ bi(`已并行检索 ${aggregatedSummaries.length} 个已启用音源`, `Searched ${aggregatedSummaries.length} enabled sources in parallel`) }}
+          </span>
+        </div>
+
+        <!-- Per-source filter chips & partial status -->
+        <div v-if="aggregatedSummaries.length" class="flex flex-wrap items-center gap-2 px-1">
+          <button
+            type="button"
+            @click="aggregatedFilter = 'all'"
+            :class="[
+              'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all',
+              aggregatedFilter === 'all'
+                ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-900',
+            ]"
+          >
+            <span>{{ bi('全部', 'All') }}</span>
+            <span class="font-mono tabular-nums opacity-80">{{ aggregatedResults.length }}</span>
+          </button>
+
+          <button
+            v-for="summary in aggregatedSummaries"
+            :key="summary.source"
+            type="button"
+            :disabled="summary.status === 'error'"
+            :title="summary.status === 'error' ? `${sourceLabel(summary.source)}: ${summary.error}` : sourceLabel(summary.source)"
+            @click="summary.status === 'ok' && (aggregatedFilter = aggregatedFilter === summary.source ? 'all' : summary.source)"
+            :class="[
+              'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all',
+              summary.status === 'error'
+                ? 'cursor-not-allowed border-amber-200 bg-amber-50/70 text-amber-700 opacity-85'
+                : aggregatedFilter === summary.source
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300',
+            ]"
+          >
+            <AlertTriangle v-if="summary.status === 'error'" :size="12" class="shrink-0 text-amber-500" />
+            <span
+              v-else
+              :class="[
+                'h-1.5 w-1.5 rounded-full',
+                aggregatedFilter === summary.source ? 'bg-white' : SOURCE_DOT_CLASS[summary.source],
+              ]"
+            />
+            <span>{{ sourceLabel(summary.source) }}</span>
+            <span v-if="summary.status === 'ok'" class="font-mono tabular-nums opacity-75">{{ summary.count }}</span>
+            <span v-else class="text-[10px] opacity-80">{{ bi('失败', 'Err') }}</span>
+          </button>
+        </div>
+
+        <EmptyState
+          v-if="!filteredAggregatedResults.length"
+          :icon="Music"
+          :title="bi('该音源下暂无匹配结果', 'No matches in this source')"
+          :description="bi('切换上方音源筛选标签查看其他平台的结果', 'Select another source filter chip above to view results from other platforms')"
+          :action-text="bi('查看全部音源', 'Show all sources')"
+          @action="aggregatedFilter = 'all'"
+        />
+
+        <div v-else class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+          <div class="hidden sm:flex items-center gap-3 px-3 md:px-4 py-2.5 bg-gray-50/50 text-gray-400 text-xs uppercase font-semibold border-b border-gray-100">
+            <div class="w-7 shrink-0 text-center">#</div>
+            <div class="min-w-0 flex-1">{{ bi('标题与来源', 'Title & Source') }}</div>
+            <div class="hidden lg:block w-36 xl:w-44 shrink-0">{{ bi('歌手 / 作者', 'Artist') }}</div>
+            <div class="hidden xl:block w-36 2xl:w-44 shrink-0">{{ bi('专辑 / 分区', 'Album') }}</div>
+            <div class="w-12 shrink-0 text-right">{{ bi('时长', 'Time') }}</div>
+            <div class="w-[6.75rem] shrink-0 text-right">{{ bi('操作', 'Actions') }}</div>
+          </div>
+
+          <div class="divide-y divide-gray-50">
+            <div
+              v-for="(track, index) in filteredAggregatedResults"
+              :key="track.uid"
+              class="group flex items-center gap-3 px-3 md:px-4 py-2.5 hover:bg-blue-50/30 transition-colors duration-200"
+            >
+              <div class="hidden sm:block w-7 shrink-0 text-xs text-gray-400 text-center font-medium tabular-nums group-hover:text-blue-600">
+                {{ index + 1 }}
+              </div>
+
+              <div class="flex items-center gap-3 min-w-0 flex-1">
+                <div class="w-10 h-10 rounded-lg overflow-hidden shrink-0 relative group/cover shadow-sm bg-gray-100">
+                  <img
+                    v-if="track.artworkUrl"
+                    referrerpolicy="no-referrer"
+                    :src="artworkUrl(track.artworkUrl)"
+                    :alt="track.title"
+                    class="w-full h-full object-cover"
+                  />
+                  <div v-else class="w-full h-full bg-blue-50 text-blue-600 flex items-center justify-center">
+                    <Music :size="16" />
+                  </div>
+                  <button
+                    type="button"
+                    class="absolute inset-0 bg-black/25 opacity-0 group-hover/cover:opacity-100 flex items-center justify-center transition-all cursor-pointer backdrop-blur-[1px]"
+                    :title="bi('立即播放', 'Play Now')"
+                    @click="enqueueAggregated(track, true)"
+                  >
+                    <Loader2 v-if="aggregatedBusyKey === `${track.uid}:p`" :size="16" class="text-white animate-spin" />
+                    <Play v-else :size="16" class="text-white drop-shadow-md" fill="currentColor" />
+                  </button>
+                </div>
+
+                <div class="min-w-0 flex-1">
+                  <div
+                    class="font-semibold text-gray-900 line-clamp-2 sm:line-clamp-1 text-sm leading-snug group-hover:text-blue-600 transition-colors"
+                    :title="track.title"
+                  >
+                    {{ track.title }}
+                  </div>
+                  <div class="mt-1 flex items-center gap-1.5 min-w-0">
+                    <span
+                      :class="[
+                        'inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-none',
+                        SOURCE_BADGE_CLASS[track.source],
+                      ]"
+                    >
+                      <span :class="['h-1.5 w-1.5 rounded-full', SOURCE_DOT_CLASS[track.source]]" />
+                      {{ sourceLabel(track.source) }}
+                    </span>
+                    <span
+                      v-if="track.badgeExtra"
+                      class="inline-flex shrink-0 items-center rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-mono font-medium text-gray-600 leading-none"
+                    >
+                      {{ track.badgeExtra }}
+                    </span>
+                    <span v-if="track.artist" class="text-xs text-gray-500 lg:hidden truncate">
+                      {{ track.artist }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="hidden lg:block w-36 xl:w-44 shrink-0 text-sm text-gray-600 truncate" :title="track.artist">
+                {{ track.artist || '-' }}
+              </div>
+
+              <div class="hidden xl:block w-36 2xl:w-44 shrink-0 text-sm text-gray-500 truncate" :title="track.album">
+                {{ track.album || '-' }}
+              </div>
+
+              <div class="hidden sm:block w-12 shrink-0 text-right text-xs text-gray-400 font-mono tabular-nums whitespace-nowrap">
+                {{ track.durationMs ? formatDuration(track.durationMs) : (track.badgeExtra === 'LIVE' ? 'LIVE' : '--:--') }}
+              </div>
+
+              <div class="w-auto sm:w-[6.75rem] shrink-0 flex items-center justify-end gap-0.5">
+                <button
+                  type="button"
+                  :disabled="Boolean(aggregatedBusyKey)"
+                  @click="enqueueAggregated(track, true)"
+                  class="p-1.5 text-blue-600/80 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-40"
+                  :title="bi('立即播放', 'Play Now')"
+                >
+                  <Loader2 v-if="aggregatedBusyKey === `${track.uid}:p`" :size="15" class="animate-spin" />
+                  <Play v-else :size="15" fill="currentColor" />
+                </button>
+
+                <button
+                  type="button"
+                  :disabled="Boolean(aggregatedBusyKey)"
+                  @click="enqueueAggregated(track, false)"
+                  class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-40"
+                  :title="bi('添加到队列', 'Add to queue')"
+                >
+                  <Loader2 v-if="aggregatedBusyKey === `${track.uid}:q`" :size="15" class="animate-spin" />
+                  <Plus v-else :size="16" />
+                </button>
+
+                <a
+                  v-if="track.webpageUrl"
+                  :href="track.webpageUrl"
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  @click.stop
+                  class="hidden sm:inline-flex p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                  :title="bi('打开原页', 'Open original page')"
+                >
+                  <ExternalLink :size="15" />
+                </a>
+
+                <button
+                  type="button"
+                  @click.stop="toggleLocalFav(track.favoritePayload)"
+                  :class="[
+                    'p-1.5 rounded-lg transition-colors',
+                    isLocalFav(track.favoritePayload)
+                      ? 'text-pink-600 bg-pink-50 hover:bg-pink-100'
+                      : 'text-gray-400 hover:text-pink-600 hover:bg-pink-50'
+                  ]"
+                  :title="isLocalFav(track.favoritePayload) ? bi('取消本地收藏', 'Remove bookmark') : bi('本地收藏', 'Bookmark locally')"
+                >
+                  <Heart :size="15" :fill="isLocalFav(track.favoritePayload) ? 'currentColor' : 'none'" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="filteredAggregatedResults.length > 0" class="mt-4 text-center text-sm text-gray-500">
+          {{ bi(`已显示 ${filteredAggregatedResults.length} 条聚合结果`, `Showing ${filteredAggregatedResults.length} aggregated results`) }}
         </div>
       </div>
       
@@ -1332,106 +1838,117 @@ onMounted(() => {
         </div>
 
         <div v-else class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-          <table class="w-full text-left border-collapse">
-            <thead class="bg-gray-50/50 text-gray-400 text-xs uppercase font-semibold border-b border-gray-100 hidden md:table-header-group">
-              <tr>
-                <th class="px-3 md:px-6 py-4 font-medium w-16">#</th>
-                <th class="px-3 md:px-6 py-4 font-medium">{{ bi('标题', 'Title') }}</th>
-                <th class="px-3 md:px-6 py-4 font-medium hidden md:table-cell">{{ bi('歌手', 'Artist') }}</th>
-                <th class="px-3 md:px-6 py-4 font-medium hidden lg:table-cell">{{ bi('专辑', 'Album') }}</th>
-                <th class="px-3 md:px-6 py-4 font-medium w-24 text-right">{{ bi('时长', 'Duration') }}</th>
-                <th class="px-3 md:px-6 py-4 font-medium w-24"></th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-50">
-              <tr
-                v-for="(song, index) in songs"
-                :key="getSongKey(song)"
-                class="group hover:bg-blue-50/30 transition-colors duration-200"
-              >
-                <td class="px-3 md:px-6 py-3 md:py-4 text-sm text-gray-400 text-center font-medium group-hover:text-blue-600 w-10 md:w-16">
-                  {{ index + 1 }}
-                </td>
-                <td class="px-3 md:px-6 py-3 md:py-4">
-                  <div class="flex items-center gap-3 md:gap-4">
-                    <!-- Thumbnail -->
-                    <div class="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 relative group/cover shadow-sm bg-gray-100">
-                      <img 
-                        v-if="getSongArtwork(song)"
-                        referrerpolicy="no-referrer"
-                        :src="artworkUrl(getSongArtwork(song))"
-                        :alt="getSongTitle(song)"
-                        class="w-full h-full object-cover"
-                      />
-                      <div v-else class="w-full h-full bg-blue-50 text-blue-600 flex items-center justify-center">
-                        <Music :size="16" />
-                      </div>
-                      <div 
-                        class="absolute inset-0 bg-black/10 opacity-0 group-hover/cover:opacity-100 flex items-center justify-center transition-all cursor-pointer backdrop-blur-[1px]"
-                        @click="enqueue(song, true)"
-                      >
-                        <Play :size="16" class="text-white drop-shadow-md" fill="currentColor" />
-                      </div>
-                    </div>
-                    
-                    <div class="min-w-0">
-                      <div class="font-semibold text-gray-900 line-clamp-1 text-sm group-hover:text-blue-600 transition-colors" :title="getSongTitle(song)">{{ getSongTitle(song) }}</div>
-                      <div class="text-xs text-gray-500 md:hidden line-clamp-1 mt-0.5">
-                        {{ getSongArtist(song) }}
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                <td class="px-3 md:px-6 py-3 md:py-4 text-sm text-gray-600 hidden md:table-cell">
-                   <div class="truncate max-w-[150px]" :title="getSongArtist(song)">
-                      {{ getSongArtist(song) }}
-                   </div>
-                </td>
-                <td class="px-3 md:px-6 py-3 md:py-4 text-sm text-gray-500 hidden lg:table-cell">
-                  <div class="truncate max-w-[150px]" :title="getSongAlbum(song)">{{ getSongAlbum(song) }}</div>
-                </td>
-                <td class="px-3 md:px-6 py-3 md:py-4 text-right text-sm text-gray-400 font-mono tabular-nums">
-                  {{ formatSongDuration(song) }}
-                </td>
-                <td class="px-3 md:px-6 py-3 md:py-4 text-right">
-                  <div class="flex items-center justify-end gap-2 md:opacity-0 group-hover:opacity-100 transition-all duration-200 md:transform md:translate-x-2 group-hover:translate-x-0">
-                    <a
-                      v-if="getSongWebpageUrl(song)"
-                      :href="getSongWebpageUrl(song)"
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      @click.stop
-                      class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                      :title="bi('打开原页', 'Open original page')"
-                    >
-                      <ExternalLink :size="18" />
-                    </a>
+          <div class="hidden sm:flex items-center gap-3 px-3 md:px-4 py-2.5 bg-gray-50/50 text-gray-400 text-xs uppercase font-semibold border-b border-gray-100">
+            <div class="w-7 shrink-0 text-center">#</div>
+            <div class="min-w-0 flex-1">{{ bi('标题', 'Title') }}</div>
+            <div class="hidden lg:block w-36 xl:w-44 shrink-0">{{ bi('歌手', 'Artist') }}</div>
+            <div class="hidden xl:block w-36 2xl:w-44 shrink-0">{{ bi('专辑', 'Album') }}</div>
+            <div class="w-12 shrink-0 text-right">{{ bi('时长', 'Time') }}</div>
+            <div class="w-[6.75rem] shrink-0 text-right">{{ bi('操作', 'Actions') }}</div>
+          </div>
 
-                    <button
-                      @click="enqueue(song, false)"
-                      class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                      :title="bi('添加到队列', 'Add to queue')"
-                    >
-                      <Plus :size="18" />
-                    </button>
-                    
-                    <button
-                      @click.stop="toggleLocalFav(song)"
-                      :class="[
-                        'p-2 rounded-lg transition-colors',
-                        isLocalFav(song)
-                          ? 'text-pink-600 bg-pink-50 hover:bg-pink-100'
-                          : 'text-gray-400 hover:text-pink-600 hover:bg-pink-50'
-                      ]"
-                      :title="isLocalFav(song) ? bi('取消本地收藏', 'Remove bookmark') : bi('本地收藏', 'Bookmark locally')"
-                    >
-                      <Heart :size="18" :fill="isLocalFav(song) ? 'currentColor' : 'none'" />
-                    </button>
+          <div class="divide-y divide-gray-50">
+            <div
+              v-for="(song, index) in songs"
+              :key="getSongKey(song)"
+              class="group flex items-center gap-3 px-3 md:px-4 py-2.5 hover:bg-blue-50/30 transition-colors duration-200"
+            >
+              <div class="hidden sm:block w-7 shrink-0 text-xs text-gray-400 text-center font-medium tabular-nums group-hover:text-blue-600">
+                {{ index + 1 }}
+              </div>
+
+              <div class="flex items-center gap-3 min-w-0 flex-1">
+                <div class="w-10 h-10 rounded-lg overflow-hidden shrink-0 relative group/cover shadow-sm bg-gray-100">
+                  <img
+                    v-if="getSongArtwork(song)"
+                    referrerpolicy="no-referrer"
+                    :src="artworkUrl(getSongArtwork(song))"
+                    :alt="getSongTitle(song)"
+                    class="w-full h-full object-cover"
+                  />
+                  <div v-else class="w-full h-full bg-blue-50 text-blue-600 flex items-center justify-center">
+                    <Music :size="16" />
                   </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                  <div
+                    class="absolute inset-0 bg-black/20 opacity-0 group-hover/cover:opacity-100 flex items-center justify-center transition-all cursor-pointer backdrop-blur-[1px]"
+                    @click="enqueue(song, true)"
+                  >
+                    <Play :size="16" class="text-white drop-shadow-md" fill="currentColor" />
+                  </div>
+                </div>
+
+                <div class="min-w-0 flex-1">
+                  <div
+                    class="font-semibold text-gray-900 line-clamp-2 sm:line-clamp-1 text-sm leading-snug group-hover:text-blue-600 transition-colors"
+                    :title="getSongTitle(song)"
+                  >
+                    {{ getSongTitle(song) }}
+                  </div>
+                  <div class="text-xs text-gray-500 lg:hidden truncate mt-0.5">
+                    {{ getSongArtist(song) }}
+                  </div>
+                </div>
+              </div>
+
+              <div class="hidden lg:block w-36 xl:w-44 shrink-0 text-sm text-gray-600 truncate" :title="getSongArtist(song)">
+                {{ getSongArtist(song) }}
+              </div>
+
+              <div class="hidden xl:block w-36 2xl:w-44 shrink-0 text-sm text-gray-500 truncate" :title="getSongAlbum(song)">
+                {{ getSongAlbum(song) }}
+              </div>
+
+              <div class="hidden sm:block w-12 shrink-0 text-right text-xs text-gray-400 font-mono tabular-nums whitespace-nowrap">
+                {{ formatSongDuration(song) }}
+              </div>
+
+              <div class="w-auto sm:w-[6.75rem] shrink-0 flex items-center justify-end gap-0.5">
+                <button
+                  type="button"
+                  @click="enqueue(song, true)"
+                  class="p-1.5 text-blue-600/80 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                  :title="bi('立即播放', 'Play Now')"
+                >
+                  <Play :size="15" fill="currentColor" />
+                </button>
+
+                <button
+                  type="button"
+                  @click="enqueue(song, false)"
+                  class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                  :title="bi('添加到队列', 'Add to queue')"
+                >
+                  <Plus :size="16" />
+                </button>
+
+                <a
+                  v-if="getSongWebpageUrl(song)"
+                  :href="getSongWebpageUrl(song)"
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  @click.stop
+                  class="hidden sm:inline-flex p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                  :title="bi('打开原页', 'Open original page')"
+                >
+                  <ExternalLink :size="15" />
+                </a>
+
+                <button
+                  type="button"
+                  @click.stop="toggleLocalFav(song)"
+                  :class="[
+                    'p-1.5 rounded-lg transition-colors',
+                    isLocalFav(song)
+                      ? 'text-pink-600 bg-pink-50 hover:bg-pink-100'
+                      : 'text-gray-400 hover:text-pink-600 hover:bg-pink-50'
+                  ]"
+                  :title="isLocalFav(song) ? bi('取消本地收藏', 'Remove bookmark') : bi('本地收藏', 'Bookmark locally')"
+                >
+                  <Heart :size="15" :fill="isLocalFav(song) ? 'currentColor' : 'none'" />
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
         
         <!-- Load more button -->

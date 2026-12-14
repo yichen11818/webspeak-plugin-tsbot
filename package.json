@@ -1,9 +1,9 @@
 {
   "name": "webspeak-plugin-tsbot",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "private": true,
   "type": "module",
-  "description": "TSBot (NeteaseTSBot) v1.4.0-7-gbb7f89b WebUI and safe backend proxy packaged as a WebSpeak API v2 application",
+  "description": "TSBot (NeteaseTSBot) v1.4.1 WebUI and safe backend proxy packaged as a WebSpeak API v2 application",
   "license": "MIT",
   "engines": {
     "node": ">=22.0.0"

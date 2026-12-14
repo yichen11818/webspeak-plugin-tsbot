@@ -7,6 +7,8 @@ test('classifyRoute denies admin, auth login, qqmusic login write, external API,
   for (const [method, p] of [
     ['GET', '/admin/settings'],
     ['PUT', '/admin/settings'],
+    ['GET', '/admin/cache'],
+    ['POST', '/admin/cache/clear'],
     ['GET', '/admin/kugou/status'],
     ['POST', '/admin/jellyfin/test'],
     ['POST', '/auth/login'],
@@ -42,6 +44,8 @@ test('classifyRoute permits TSBot WebUI user routes and tags write permissions',
   assert.equal(classifyRoute('GET', '/assets/web-app-icon', {}).action, 'asset');
   assert.equal(classifyRoute('GET', '/jellyfin/image/item_123', {}).action, 'asset');
   assert.equal(classifyRoute('GET', '/lyrics/42', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/voice/sleep-timer', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/history/stats', {}).action, 'proxy');
   assert.equal(classifyRoute('GET', '/qqmusic/song/001abc/lyric', {}).action, 'proxy');
   assert.equal(classifyRoute('GET', '/saved-queues', {}).action, 'proxy');
   assert.equal(classifyRoute('GET', '/sources/ytdlp/search', {}).action, 'proxy');
@@ -64,8 +68,11 @@ test('classifyRoute permits TSBot WebUI user routes and tags write permissions',
   assert.equal(classifyRoute('GET', '/netease/likes', { allowPersonalNetease: false }).status, 403);
   assert.equal(classifyRoute('PUT', '/voice/fx', { allowAudioFx: false }).status, 403);
   assert.equal(classifyRoute('PUT', '/voice/fx', { allowAudioFx: true }).requiresControl, true);
+  assert.equal(classifyRoute('PUT', '/voice/sleep-timer', {}).requiresControl, true);
   for (const p of [
     '/queue/reorder',
+    '/queue/deduplicate',
+    '/queue/shuffle-order',
     '/history/99/replay',
     '/sources/ytdlp/resolve',
     '/queue/ytdlp',
@@ -83,6 +90,7 @@ test('classifyRoute permits TSBot WebUI user routes and tags write permissions',
     assert.equal(res.requiresControl, true, `POST ${p}`);
   }
   assert.equal(classifyRoute('DELETE', '/queue/99', {}).requiresControl, true);
+  assert.equal(classifyRoute('DELETE', '/voice/sleep-timer', {}).requiresControl, true);
   assert.equal(classifyRoute('DELETE', '/saved-queues/7', {}).requiresControl, true);
   assert.equal(classifyRoute('GET', '/unknown/endpoint', {}).status, 404);
 });

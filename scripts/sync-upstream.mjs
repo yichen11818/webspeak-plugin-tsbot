@@ -21,7 +21,9 @@ const EXCLUDED_REL_PATHS = new Set([
   'src/demo',
   '.env.demo',
   'vitest.config.ts',
-  'public/social-preview.jpg'
+  'public/social-preview.jpg',
+  'public/sw.js',
+  'public/manifest.webmanifest'
 ]);
 
 function parseArgs(argv) {
@@ -294,12 +296,20 @@ async function applyWebSpeakTransforms() {
       "import { DEMO_MODE } from './demoMode'\nimport { wsPluginState } from './webspeak'",
       'App.vue:import-wsPluginState'
     );
-    out = replaceOnce(
-      out,
-      'const { t, toggleLocale } = useI18n()',
-      'const { t, bi, toggleLocale } = useI18n()',
-      'App.vue:useI18n-bi'
-    );
+    if (out.includes('const { t, toggleLocale } = useI18n()')) {
+      out = replaceOnce(
+        out,
+        'const { t, toggleLocale } = useI18n()',
+        'const { t, bi, toggleLocale } = useI18n()',
+        'App.vue:useI18n-bi'
+      );
+    } else {
+      assert.match(
+        out,
+        /const\s*\{[^}]*\bbi\b[^}]*\}\s*=\s*useI18n\(\)/,
+        'Sync transform failed: missing anchor [App.vue:useI18n-bi]'
+      );
+    }
     out = replaceOnce(
       out,
       'const isAuthRoute = computed(() => Boolean(route.meta.authPage))',
@@ -565,6 +575,60 @@ async function applyWebSpeakTransforms() {
     } else {
       out = replaceOnce(out, anchorCookieTarget, cookieLinkReplacement, 'SearchView.vue:cookie-anchor-routerlink');
     }
+    return out;
+  });
+
+  // 11. composables/useRealtimeEvents.ts: disable SSE EventSource inside WebSpeak sandbox (uses polling)
+  await editText('src/composables/useRealtimeEvents.ts', (src) => {
+    let out = replaceOnce(
+      src,
+      "import { DEMO_MODE } from '../demoMode'",
+      "import { DEMO_MODE } from '../demoMode'\nimport { isWebSpeakRuntime } from '../webspeak'",
+      'useRealtimeEvents.ts:import-webspeak'
+    );
+    out = replaceOnce(
+      out,
+      'function canUseEventSource(): boolean {\n  if (DEMO_MODE) return false',
+      'function canUseEventSource(): boolean {\n  if (DEMO_MODE || isWebSpeakRuntime()) return false',
+      'useRealtimeEvents.ts:guard-webspeak'
+    );
+    return out;
+  });
+
+  // 12. views/LyricsView.vue: scope per-track lyric offset localStorage key
+  await editText('src/views/LyricsView.vue', (src) => {
+    let out = replaceOnce(
+      src,
+      "import { useI18n } from '../i18n'",
+      "import { useI18n } from '../i18n'\nimport { scopedKey } from '../webspeak'",
+      'LyricsView.vue:import-scopedKey'
+    );
+    out = replaceOnce(
+      out,
+      "const LYRIC_OFFSET_STORAGE_KEY = 'tsbot-lyric-offsets'",
+      "const LYRIC_OFFSET_STORAGE_KEY = scopedKey('tsbot-lyric-offsets')",
+      'LyricsView.vue:lyric-offset-key'
+    );
+    return out;
+  });
+
+  // 13. components/SplashOverlay.vue: scope sessionStorage key
+  await editText('src/components/SplashOverlay.vue', (src) =>
+    replaceOnce(
+      src,
+      "const STORAGE_KEY = 'tsbot-splash-shown'",
+      "const STORAGE_KEY = 'community.webspeak-tsbot:tsbot-splash-shown'",
+      'SplashOverlay.vue:storage-key'
+    )
+  );
+
+  // 14. index.html: strip standalone PWA manifest link & service worker registration in WebSpeak plugin builds
+  await editText('index.html', (src) => {
+    let out = src.replace(/\s*<link\s+rel="manifest"[^>]*\/?>\n?/i, '\n');
+    out = out.replace(
+      /\s*<script\s+type="module">[\s\S]*?serviceWorker[\s\S]*?<\/script>\n?/i,
+      '\n'
+    );
     return out;
   });
 }
