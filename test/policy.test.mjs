@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { classifyRoute } from '../server/policy.mjs';
 import { isPrivateIp } from '../server/util.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 test('classifyRoute denies admin, auth login, qqmusic login write, external API, upload media, and traversal paths', () => {
   for (const [method, p] of [
@@ -102,4 +107,72 @@ test('isPrivateIp detects IPv4, IPv6, and IPv4-mapped SSRF targets', () => {
   for (const ip of ['93.184.216.34', '1.1.1.1', '2606:4700:4700::1111']) {
     assert.equal(isPrivateIp(ip), false, ip);
   }
+});
+
+const ADMIN_ONLY_UI_FILES = new Set([
+  'src/views/SettingsView.vue',
+  'src/views/CookieView.vue',
+  'src/views/LoginView.vue',
+  'src/views/ChangePasswordView.vue',
+  'src/views/SetupView.vue',
+  'src/components/ChatCommandsEditor.vue',
+  'src/components/CacheStatusCard.vue',
+  'src/auth.ts'
+]);
+
+async function listWebUiSourceFiles(dir, relPrefix = '') {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const out = [];
+  for (const entry of entries) {
+    const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...(await listWebUiSourceFiles(full, rel)));
+    } else if (/\.(?:vue|ts)$/.test(entry.name)) {
+      out.push({ rel, full });
+    }
+  }
+  return out;
+}
+
+test('all user-facing WebUI API routes are classified by server/policy.mjs (no accidental 404s)', async () => {
+  const files = await listWebUiSourceFiles(path.join(root, 'webui', 'src'), 'src');
+  const methodMap = {
+    apiGet: 'GET',
+    apiPost: 'POST',
+    apiPut: 'PUT',
+    apiDelete: 'DELETE',
+    apiPostFile: 'POST',
+    apiPutFile: 'PUT'
+  };
+  const callRe = /\b(apiGet|apiPost|apiPut|apiDelete|apiPostFile|apiPutFile)(?:<[^>]*>)?\(\s*(['"`])(\/[^'"`\n]+?)\2/g;
+  const unknown = [];
+
+  for (const file of files) {
+    if (ADMIN_ONLY_UI_FILES.has(file.rel)) continue;
+    const src = await readFile(file.full, 'utf8');
+    let match;
+    while ((match = callRe.exec(src)) !== null) {
+      const method = methodMap[match[1]];
+      let samplePath = match[3].split('?')[0];
+      // Replace template interpolations with safe sample segments matching route param types.
+      samplePath = samplePath.replace(/\$\{[^}]+\}/g, (expr) => {
+        if (/id|track|song|item|page/i.test(expr) && !/mid|slug|hash|key|encode/i.test(expr)) {
+          return '42';
+        }
+        return 'sample_1';
+      });
+      if (samplePath.startsWith('/admin/') || samplePath.startsWith('/ws/') || samplePath === '/ws') continue;
+      const result = classifyRoute(method, samplePath, { allowAudioFx: true, allowPersonalNetease: true });
+      if (result.status === 404) {
+        unknown.push(`${file.rel}: ${method} ${match[3]} (tested as ${samplePath})`);
+      }
+    }
+  }
+
+  assert.deepEqual(
+    unknown,
+    [],
+    `Unclassified user-facing WebUI routes would 404 in WebSpeak proxy:\n${unknown.join('\n')}`
+  );
 });

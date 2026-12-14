@@ -287,7 +287,25 @@ async function editText(relPath, transformFn) {
   await writeFile(fullPath, after, 'utf8');
 }
 
-async function applyWebSpeakTransforms() {
+async function stripStandalonePwaFromIndexHtml() {
+  const fullPath = path.join(webuiDir, 'index.html');
+  const before = (await readFile(fullPath, 'utf8')).replace(/\r\n/g, '\n');
+  let after = before.replace(/\s*<link\s+rel="manifest"[^>]*\/?>\n?/i, '\n');
+  after = after.replace(/\s*<script\s+type="module">[\s\S]*?serviceWorker[\s\S]*?<\/script>\n?/i, '\n');
+  if (after !== before) {
+    await writeFile(fullPath, after, 'utf8');
+  }
+}
+
+async function applyWebSpeakTransforms({ upstreamHasHostRuntime = false } = {}) {
+  // Modern upstream NeteaseTSBot exposes src/hostRuntime.ts, which webui-overlay/src/hostRuntime.ts
+  // cleanly replaces without any brittle string-anchor patching on views/utilities.
+  if (upstreamHasHostRuntime) {
+    await stripStandalonePwaFromIndexHtml();
+    return;
+  }
+
+  // Legacy fallback for pre-hostRuntime upstream tags (e.g. <= v1.4.1)
   // 1. App.vue: WebSpeak status bar + bilingual revoked/readonly/host banner
   await editText('src/App.vue', (src) => {
     let out = replaceOnce(
@@ -623,14 +641,7 @@ async function applyWebSpeakTransforms() {
   );
 
   // 14. index.html: strip standalone PWA manifest link & service worker registration in WebSpeak plugin builds
-  await editText('index.html', (src) => {
-    let out = src.replace(/\s*<link\s+rel="manifest"[^>]*\/?>\n?/i, '\n');
-    out = out.replace(
-      /\s*<script\s+type="module">[\s\S]*?serviceWorker[\s\S]*?<\/script>\n?/i,
-      '\n'
-    );
-    return out;
-  });
+  await stripStandalonePwaFromIndexHtml();
 }
 
 function bumpSemver(current, mode) {
@@ -780,6 +791,8 @@ async function main() {
       return;
     }
 
+    const upstreamHasHostRuntime = upstreamFiles.includes('src/hostRuntime.ts');
+
     // 1. Clean webui/ (preserving node_modules for fast local iteration) and copy normalized upstream web/
     await cleanWebuiPreservingNodeModules();
     await copyNormalizedTree(resolved.webDir, webuiDir, upstreamFiles);
@@ -789,8 +802,8 @@ async function main() {
     assert.ok(overlayFiles.length > 0, 'webui-overlay/ is empty');
     await copyNormalizedTree(overlayDir, webuiDir, overlayFiles);
 
-    // 3. Apply minimal assertion-checked transforms to upstream files
-    await applyWebSpeakTransforms();
+    // 3. Apply WebSpeak transforms (zero source anchors when upstream provides src/hostRuntime.ts)
+    await applyWebSpeakTransforms({ upstreamHasHostRuntime });
 
     // 4. Write upstream.json and synchronize package/manifest/config/README versions
     await writeFile(upstreamMetaPath, `${JSON.stringify(upstreamMeta, null, 2)}\n`, 'utf8');
