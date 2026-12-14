@@ -1,9 +1,9 @@
 {
   "repo": "yichen11818/NeteaseTSBot",
   "ref": "main",
-  "commit": "683981ef024dbeee19539e6d6824533b912c85f1",
-  "version": "v1.4.1-1-g683981e",
-  "webTreeSha": "c5b34e6df3976dd9b0d7b3c1d0bb9a9c85b5f5c8",
-  "webContentHash": "0f9f36de37213382dd452572fd30a0b71f5fb7bdbd673809b60724ac0006a232",
-  "syncedAt": "2026-12-14T10:26:54.587Z"
+  "commit": "78f15f0d9c22b4cdc7af24189732a0164c6c786f",
+  "version": "v1.4.1-9-g78f15f0",
+  "webTreeSha": "89653c22b4c1cdf528516c250c15446fed51ee1a",
+  "webContentHash": "1a2b6ad4ff774a5d4ea94e0cb635c1204800f4d736ab396c82bbace5fb1ce2fb",
+  "syncedAt": "2026-12-14T20:19:24.731Z"
 }
