@@ -3,10 +3,10 @@
     "apiVersion": 2,
     "id": "community.webspeak-tsbot",
     "name": "TSBot Music WebUI",
-    "version": "1.1.2",
+    "version": "1.1.3",
     "author": "yichen11818",
     "license": "MIT",
-    "description": "将 TSBot (NeteaseTSBot) v1.4.0-7-gbb7f89b 控制台与全景播放页嵌入 WebSpeak（网易云 / QQ 音乐 / 酷狗 / Jellyfin / B 站 / yt-dlp 与直链、已存队列、分享链接解析、中英双语、5 套播放布局、氛围工坊、16 套主题与输出音效）。启用前请在后台私密配置 serverConfig 中填写 {\"baseUrl\":\"http://127.0.0.1:8009\"}；公开配置可选 controlPolicy（everyone/host/readonly）、allowAudioFx、coverProxyEnabled、webUiUrl 等。",
+    "description": "将 TSBot (NeteaseTSBot) v1.4.1 控制台与全景播放页嵌入 WebSpeak（网易云 / QQ 音乐 / 酷狗 / Jellyfin / B 站 / yt-dlp 与直链、已存队列、分享链接解析、中英双语、5 套播放布局、氛围工坊、16 套主题与输出音效）。启用前请在后台私密配置 serverConfig 中填写 {\"baseUrl\":\"http://127.0.0.1:8009\"}；公开配置可选 controlPolicy（everyone/host/readonly）、allowAudioFx、coverProxyEnabled、webUiUrl 等。",
     "scopes": [
       "server",
       "instance"
@@ -19,8 +19,8 @@
     }
   },
   "package": {
-    "ref": "bcb8128c070d34448478298d68db5347bf44bb04",
+    "ref": "914754364db730fa9188f59d20051a6c096b780c",
     "path": "packages/webspeak-tsbot.wplugin",
-    "sha256": "1f4a5b8e88bf5471165e12a08837486bd3300b368af97a3bd52e061d8718af0d"
+    "sha256": "bcafccc3e851ff384f1bdcd35987221c2304b3da7109f131520de8530044035d"
   }
 }
