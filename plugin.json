@@ -19,7 +19,7 @@
     }
   },
   "package": {
-    "ref": "914754364db730fa9188f59d20051a6c096b780c",
+    "ref": "5e050c69eeadbdc01f6bce55da7420a92765fb97",
     "path": "packages/webspeak-tsbot.wplugin",
     "sha256": "bcafccc3e851ff384f1bdcd35987221c2304b3da7109f131520de8530044035d"
   }
