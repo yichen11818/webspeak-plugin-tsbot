@@ -287,6 +287,11 @@ export const SETTINGS_GROUP_EN: Record<string, { label: string; summary: string;
     summary: 'Health check, 3s test tone & report',
     description: 'Verify backend, encryption key, Voice gRPC, TeamSpeak/Discord session, and optional NetEase API, play a 3-second test chime, and copy a sanitized report.',
   },
+  maintenance: {
+    label: 'Backup, Migration & Updates',
+    summary: 'Release check, changelog & one-click backup',
+    description: 'Check the latest GitHub Release and upgrade summary, and export or restore single-instance or multi-bot migration archives across Windows, NAS, and Docker.',
+  },
   discord: {
     label: 'Discord Voice Driver',
     summary: 'Bot token, slash commands, embeds & DAVE E2EE',
@@ -332,6 +337,11 @@ export const SETTINGS_GROUP_EN: Record<string, { label: string; summary: string;
     summary: 'Saved queues, auto-resume & drag-and-drop uploads',
     description: 'Enable saved queue presets, automatic queue resume after restart, and temporary audio/video uploads from the browser.',
   },
+  radio: {
+    label: 'Endless Radio',
+    summary: 'Auto-continue when queue empties (FM / Similar / Playlist)',
+    description: 'Disabled by default. Automatically picks the next track from NetEase Personal FM, similar songs, or a fallback playlist whenever the queue runs empty.',
+  },
   music_universal: {
     label: 'Universal Sources',
     summary: 'yt-dlp, Spotify bridge, SponsorBlock & local files',
@@ -372,6 +382,11 @@ export const SETTINGS_GROUP_EN: Record<string, { label: string; summary: string;
     summary: 'Online time tracking & auto server groups',
     description: 'Poll online clients via TeamSpeak 6 WebQuery to track cumulative active hours and automatically grant server groups by threshold.',
   },
+  bots: {
+    label: 'Multi-Bot Instances',
+    summary: 'Add, start, stop & delete bots in WebUI',
+    description: 'Dynamically create and manage isolated TS3/TS6/Discord bot instances directly from the browser without editing Docker Compose (built into All-in-One Docker & Portable bundles).',
+  },
 }
 
 export const SETTINGS_FIELD_EN: Record<string, { label: string; help?: string }> = {
@@ -383,7 +398,10 @@ export const SETTINGS_FIELD_EN: Record<string, { label: string; help?: string }>
   },
   'backend.netease_enabled': { label: 'Enable Netease Cloud Music', help: 'Enable or disable NetEase Cloud Music search and playback; hides its tab in Search when disabled.' },
   'backend.netease_api_base': { label: 'Netease API URL', help: 'URL of your NeteaseCloudMusicApi instance (e.g. http://ncm-api:3000/).' },
-  'backend.netease_default_quality': { label: 'Default Audio Quality', help: 'auto picks highest available with automatic fallback on risk control.' },
+  'backend.netease_default_quality': { label: 'Default Audio Quality', help: 'auto picks highest available (up to Master / Vivid Surround) with automatic fallback on risk control.' },
+  'backend.netease_random_cn_ip': { label: 'Random Mainland CN IP (randomCNIP)', help: 'Attach randomCNIP=true to NetEase API requests (requires MFC-Creations/NeteaseCloudMusicApi) to reduce -460/-462 risk errors on overseas servers.' },
+  'backend.netease_unblock_enabled': { label: 'Auto-Unblock Grey & 30s VIP Trial Tracks', help: 'When NetEase returns a region/copyright-blocked track or 30s VIP preview, automatically call /song/url/match to resolve a full playable stream.' },
+  'backend.netease_unblock_sources': { label: 'Unblock Source Priority (Optional)', help: 'Comma-separated UnblockNeteaseMusic sources (e.g. pyncmd,kuwo,kugou,qq,migu); leave blank to use API server defaults.' },
   'backend.qqmusic_enabled': { label: 'Enable QQ Music', help: 'Enable or disable QQ Music search and playback; hides its tab in Search when disabled.' },
   'backend.qqmusic_default_quality': { label: 'Default Audio Quality', help: 'Applies to newly queued tracks (M4A, MP3 128, MP3 320).' },
   'backend.qqmusic_auto_renew_enabled': { label: 'Managed Auto-Renewal', help: 'Automatically renew QR-authorized QQ credentials every 24h or before expiry.' },
@@ -490,6 +508,22 @@ export const SETTINGS_FIELD_EN: Record<string, { label: string; help?: string }>
   'backend.levels_protected_groups': { label: 'Protected Server Group IDs', help: 'Comma-separated server group IDs (include all admin groups such as 6) that the level system will not modify.' },
   'backend.levels_excluded_uids': { label: 'Excluded Client UIDs', help: 'Comma-separated TeamSpeak client UIDs excluded from online time tracking and automatic level assignment.' },
   'backend.levels_afk_channels': { label: 'AFK Channel IDs', help: 'Comma-separated AFK channel IDs where time spent is excluded from active online hours.' },
+  'backend.radio_enabled': {
+    label: 'Enable Endless Radio Mode',
+    help: 'Disabled by default. Automatically plays a new track when the queue empties naturally; never overrides manual stop or sleep timer.',
+  },
+  'backend.radio_mode': {
+    label: 'Radio Continuation Source',
+    help: 'similar_song extends from the last played track via NetEase similar songs; personal_fm uses NetEase Personal FM; playlist picks randomly from the fallback playlist.',
+  },
+  'backend.radio_fallback_playlist': {
+    label: 'Fallback Playlist ID or URL',
+    help: 'NetEase playlist ID or URL (e.g. 3778678). Primary source in playlist mode and automatic fallback when other modes return no tracks.',
+  },
+  'backend.radio_avoid_repeat_count': {
+    label: 'Recent Anti-Repeat Window (tracks)',
+    help: 'Skip recently played N tracks when picking radio candidates (0 disables deduplication; default 30).',
+  },
 }
 
 export const SETTINGS_OPTION_LABELS: Record<string, Record<string, { zh: string; en: string }>> = {
@@ -499,6 +533,11 @@ export const SETTINGS_OPTION_LABELS: Record<string, Record<string, { zh: string;
     netease: { zh: '网易云音乐', en: 'Netease Cloud Music' },
     qqmusic: { zh: 'QQ 音乐', en: 'QQ Music' },
     kugou: { zh: '酷狗音乐', en: 'Kugou Music' },
+  },
+  'backend.radio_mode': {
+    similar_song: { zh: '相似歌曲电台（按上一首自动延伸）', en: 'Similar Songs Radio (from last played)' },
+    personal_fm: { zh: '网易云私人 FM（需登录网易云）', en: 'NetEase Personal FM (login required)' },
+    playlist: { zh: '指定兜底歌单随机续播', en: 'Fallback Playlist Shuffle' },
   },
   'backend.bot_locale': {
     'zh-CN': { zh: '简体中文 (zh-CN)', en: '简体中文 (zh-CN)' },
