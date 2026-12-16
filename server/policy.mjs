@@ -16,6 +16,7 @@ const READ_EXACT = new Set([
   '/netease/playlist/top',
   '/netease/playlist/highquality',
   '/netease/recommend/playlists',
+  '/netease/toplist',
   '/bilibili/search/videos',
   '/bilibili/video/pages',
   '/bilibili/collections/resolve',
@@ -43,7 +44,9 @@ const PERSONAL_NETEASE_EXACT = new Set([
   '/netease/account',
   '/netease/likelist',
   '/netease/likes',
-  '/netease/playlists'
+  '/netease/playlists',
+  '/netease/recommend/songs',
+  '/netease/personal-fm'
 ]);
 
 const WRITE_POST_EXACT = new Set([
@@ -102,7 +105,11 @@ function isAdminDenied(pathname) {
     pathname === '/qqmusic/login' ||
     pathname.startsWith('/qqmusic/login/') ||
     pathname === '/external' ||
-    pathname.startsWith('/external/')
+    pathname.startsWith('/external/') ||
+    pathname === '/api/manager' ||
+    pathname.startsWith('/api/manager/') ||
+    pathname === '/manager' ||
+    pathname.startsWith('/manager/')
   );
 }
 
