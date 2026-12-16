@@ -69,6 +69,10 @@ test('classifyRoute permits TSBot WebUI user routes and tags write permissions',
   assert.equal(classifyRoute('GET', '/jellyfin/album/album_1', {}).action, 'proxy');
   assert.equal(classifyRoute('GET', '/jellyfin/playlist/pl_1', {}).action, 'proxy');
   assert.equal(classifyRoute('GET', '/jellyfin/song/item_1/lyric', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/netease/toplist', {}).action, 'proxy');
+  assert.equal(classifyRoute('GET', '/netease/recommend/songs', { allowPersonalNetease: true }).forwardNeteaseCookie, true);
+  assert.equal(classifyRoute('GET', '/netease/personal-fm', { allowPersonalNetease: true }).forwardNeteaseCookie, true);
+  assert.equal(classifyRoute('GET', '/api/manager/capabilities', {}).status, 403);
   assert.equal(classifyRoute('GET', '/netease/likes', { allowPersonalNetease: true }).forwardNeteaseCookie, true);
   assert.equal(classifyRoute('GET', '/netease/likes', { allowPersonalNetease: false }).status, 403);
   assert.equal(classifyRoute('PUT', '/voice/fx', { allowAudioFx: false }).status, 403);
@@ -117,6 +121,11 @@ const ADMIN_ONLY_UI_FILES = new Set([
   'src/views/SetupView.vue',
   'src/components/ChatCommandsEditor.vue',
   'src/components/CacheStatusCard.vue',
+  'src/components/BotInstancesManager.vue',
+  'src/components/BackupRestoreCard.vue',
+  'src/components/VersionUpdateCard.vue',
+  'src/components/DiagnosticsCenter.vue',
+  'src/components/SetupWizardCard.vue',
   'src/auth.ts'
 ]);
 
