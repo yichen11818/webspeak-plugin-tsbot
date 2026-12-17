@@ -20,10 +20,9 @@ const READ_EXACT = new Set([
   '/bilibili/search/videos',
   '/bilibili/video/pages',
   '/bilibili/collections/resolve',
+  '/bilibili/user/collections',
   '/qqmusic/search',
   '/qqmusic/search/songs',
-  '/qqmusic/user/info',
-  '/qqmusic/user/playlists',
   '/saved-queues',
   '/sources/ytdlp/search',
   '/sources/local',
@@ -49,6 +48,28 @@ const PERSONAL_NETEASE_EXACT = new Set([
   '/netease/personal-fm'
 ]);
 
+const PERSONAL_QQ_GET_EXACT = new Set([
+  '/qqmusic/likes',
+  '/qqmusic/user/info',
+  '/qqmusic/user/playlists',
+  '/qqmusic/user/qr/check'
+]);
+
+const PERSONAL_QQ_POST_EXACT = new Set([
+  '/qqmusic/user/qr/start',
+  '/qqmusic/user/cookie/validate',
+  '/qqmusic/user/refresh'
+]);
+
+const PERSONAL_BILIBILI_GET_EXACT = new Set([
+  '/bilibili/user/qr/check'
+]);
+
+const PERSONAL_BILIBILI_POST_EXACT = new Set([
+  '/bilibili/user/qr/start',
+  '/bilibili/user/cookie/validate'
+]);
+
 const WRITE_POST_EXACT = new Set([
   '/voice/play',
   '/voice/pause',
@@ -62,6 +83,7 @@ const WRITE_POST_EXACT = new Set([
   '/queue',
   '/queue/netease',
   '/queue/qqmusic',
+  '/queue/qqmusic/playlist',
   '/queue/bilibili',
   '/queue/bilibili/collection',
   '/queue/reorder',
@@ -182,7 +204,9 @@ export function classifyRoute(method, rawPathname, cfg = {}) {
 
   if (upperMethod === 'GET' || upperMethod === 'HEAD') {
     if (READ_EXACT.has(pathname)) {
-      return { action: 'proxy', requiresControl: false, forwardNeteaseCookie: false };
+      const forwardBilibiliCookie =
+        pathname === '/bilibili/user/collections' || pathname === '/bilibili/collections/resolve';
+      return { action: 'proxy', requiresControl: false, forwardNeteaseCookie: false, forwardBilibiliCookie };
     }
     if (PERSONAL_NETEASE_EXACT.has(pathname)) {
       if (cfg.allowPersonalNetease === false) {
@@ -190,12 +214,26 @@ export function classifyRoute(method, rawPathname, cfg = {}) {
       }
       return { action: 'proxy', requiresControl: false, forwardNeteaseCookie: true };
     }
+    if (PERSONAL_QQ_GET_EXACT.has(pathname)) {
+      if (cfg.allowPersonalNetease === false) {
+        return { action: 'deny', status: 403, code: 'PERSONAL_ACCOUNT_DISABLED', message: 'Personal music account login is disabled' };
+      }
+      return { action: 'proxy', requiresControl: false, forwardNeteaseCookie: false, forwardQqCookie: true };
+    }
+    if (PERSONAL_BILIBILI_GET_EXACT.has(pathname)) {
+      if (cfg.allowPersonalNetease === false) {
+        return { action: 'deny', status: 403, code: 'PERSONAL_ACCOUNT_DISABLED', message: 'Personal music account login is disabled' };
+      }
+      return { action: 'proxy', requiresControl: false, forwardNeteaseCookie: false, forwardBilibiliCookie: true };
+    }
+    if (/^\/qqmusic\/playlist\/[A-Za-z0-9_-]+(?:\/(?:songs|name|detail))?$/.test(pathname)) {
+      return { action: 'proxy', requiresControl: false, forwardNeteaseCookie: false, forwardQqCookie: true };
+    }
     if (
       /^\/lyrics\/[0-9]+$/.test(pathname) ||
       /^\/netease\/playlist\/[0-9]+\/detail$/.test(pathname) ||
       /^\/netease\/song\/[0-9]+\/lyric$/.test(pathname) ||
       /^\/qqmusic\/song\/[A-Za-z0-9_-]+\/(?:url|lyric)$/.test(pathname) ||
-      /^\/qqmusic\/playlist\/[A-Za-z0-9_-]+(?:\/(?:songs|name))?$/.test(pathname) ||
       /^\/qqmusic\/album\/[A-Za-z0-9_-]+(?:\/(?:name|cover))?$/.test(pathname) ||
       /^\/qqmusic\/singer\/[A-Za-z0-9_-]+$/.test(pathname) ||
       /^\/qqmusic\/mv\/[A-Za-z0-9_-]+$/.test(pathname) ||
@@ -224,13 +262,31 @@ export function classifyRoute(method, rawPathname, cfg = {}) {
   }
 
   if (upperMethod === 'POST') {
+    if (PERSONAL_QQ_POST_EXACT.has(pathname)) {
+      if (cfg.allowPersonalNetease === false) {
+        return { action: 'deny', status: 403, code: 'PERSONAL_ACCOUNT_DISABLED', message: 'Personal music account login is disabled' };
+      }
+      return { action: 'proxy', requiresControl: false, forwardNeteaseCookie: false, forwardQqCookie: true };
+    }
+    if (PERSONAL_BILIBILI_POST_EXACT.has(pathname)) {
+      if (cfg.allowPersonalNetease === false) {
+        return { action: 'deny', status: 403, code: 'PERSONAL_ACCOUNT_DISABLED', message: 'Personal music account login is disabled' };
+      }
+      return { action: 'proxy', requiresControl: false, forwardNeteaseCookie: false, forwardBilibiliCookie: true };
+    }
     if (
       WRITE_POST_EXACT.has(pathname) ||
       /^\/queue\/[0-9]+\/play$/.test(pathname) ||
       /^\/history\/[0-9]+\/replay$/.test(pathname) ||
       /^\/saved-queues\/[0-9]+\/load$/.test(pathname)
     ) {
-      return { action: 'proxy', requiresControl: true, forwardNeteaseCookie: false };
+      return {
+        action: 'proxy',
+        requiresControl: true,
+        forwardNeteaseCookie: false,
+        forwardQqCookie: pathname === '/queue/qqmusic/playlist',
+        forwardBilibiliCookie: pathname === '/queue/bilibili/collection'
+      };
     }
     return { action: 'deny', status: 404, code: 'ROUTE_NOT_ALLOWED', message: 'Route not allowed' };
   }

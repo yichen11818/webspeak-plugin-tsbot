@@ -69,6 +69,22 @@ export async function forwardApi(req, res, { upstreamBase, upstreamPath, search,
       headers.set('x-netease-cookie', neteaseCookie.trim());
     }
   }
+  if (route.forwardQqCookie && cfg.allowPersonalNetease) {
+    const qqCookie = req.headers['x-qqmusic-cookie'];
+    if (typeof qqCookie === 'string' && qqCookie.trim()) {
+      headers.set('x-qqmusic-cookie', qqCookie.trim());
+    }
+    const qqSession = req.headers['x-qqmusic-session'];
+    if (typeof qqSession === 'string' && qqSession.trim()) {
+      headers.set('x-qqmusic-session', qqSession.trim());
+    }
+  }
+  if (route.forwardBilibiliCookie && cfg.allowPersonalNetease) {
+    const biliCookie = req.headers['x-bilibili-cookie'];
+    if (typeof biliCookie === 'string' && biliCookie.trim()) {
+      headers.set('x-bilibili-cookie', biliCookie.trim());
+    }
+  }
 
   let bodyBuffer;
   const upper = method.toUpperCase();
@@ -169,7 +185,13 @@ export async function proxyCover(
   if (parsed.username || parsed.password) {
     throw new AppError('INVALID_COVER_URL', 'Credentials are not allowed in cover URL', 400);
   }
-  if (parsed.protocol === 'http:' && (parsed.hostname === 'hdslb.com' || parsed.hostname.endsWith('.hdslb.com'))) {
+  if (
+    parsed.protocol === 'http:' &&
+    (parsed.hostname === 'hdslb.com' ||
+      parsed.hostname.endsWith('.hdslb.com') ||
+      parsed.hostname === 'y.gtimg.cn' ||
+      parsed.hostname.endsWith('.gtimg.cn'))
+  ) {
     parsed.protocol = 'https:';
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {

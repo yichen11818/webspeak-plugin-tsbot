@@ -75,10 +75,25 @@ test('classifyRoute permits TSBot WebUI user routes and tags write permissions',
   assert.equal(classifyRoute('GET', '/api/manager/capabilities', {}).status, 403);
   assert.equal(classifyRoute('GET', '/netease/likes', { allowPersonalNetease: true }).forwardNeteaseCookie, true);
   assert.equal(classifyRoute('GET', '/netease/likes', { allowPersonalNetease: false }).status, 403);
+  assert.equal(classifyRoute('GET', '/qqmusic/likes', { allowPersonalNetease: true }).forwardQqCookie, true);
+  assert.equal(classifyRoute('GET', '/qqmusic/likes', { allowPersonalNetease: false }).status, 403);
+  assert.equal(classifyRoute('GET', '/qqmusic/playlist/9319884303/detail', {}).forwardQqCookie, true);
+  assert.equal(classifyRoute('POST', '/qqmusic/user/qr/start', { allowPersonalNetease: true }).requiresControl, false);
+  assert.equal(classifyRoute('GET', '/qqmusic/user/qr/check', { allowPersonalNetease: true }).forwardQqCookie, true);
+  assert.equal(classifyRoute('POST', '/qqmusic/user/cookie/validate', { allowPersonalNetease: true }).forwardQqCookie, true);
+  assert.equal(classifyRoute('POST', '/qqmusic/user/refresh', { allowPersonalNetease: true }).forwardQqCookie, true);
+  assert.equal(classifyRoute('POST', '/qqmusic/user/refresh', { allowPersonalNetease: false }).status, 403);
+  assert.equal(classifyRoute('GET', '/bilibili/user/collections', {}).forwardBilibiliCookie, true);
+  assert.equal(classifyRoute('POST', '/bilibili/user/qr/start', { allowPersonalNetease: true }).requiresControl, false);
+  assert.equal(classifyRoute('GET', '/bilibili/user/qr/check', { allowPersonalNetease: true }).forwardBilibiliCookie, true);
+  assert.equal(classifyRoute('POST', '/bilibili/user/cookie/validate', { allowPersonalNetease: true }).forwardBilibiliCookie, true);
+  assert.equal(classifyRoute('POST', '/bilibili/user/qr/start', { allowPersonalNetease: false }).status, 403);
   assert.equal(classifyRoute('PUT', '/voice/fx', { allowAudioFx: false }).status, 403);
   assert.equal(classifyRoute('PUT', '/voice/fx', { allowAudioFx: true }).requiresControl, true);
   assert.equal(classifyRoute('PUT', '/voice/sleep-timer', {}).requiresControl, true);
   for (const p of [
+    '/queue/qqmusic/playlist',
+    '/queue/bilibili/collection',
     '/queue/reorder',
     '/queue/deduplicate',
     '/queue/shuffle-order',
@@ -164,9 +179,13 @@ test('all user-facing WebUI API routes are classified by server/policy.mjs (no a
     while ((match = callRe.exec(src)) !== null) {
       const method = methodMap[match[1]];
       let samplePath = match[3].split('?')[0];
+      // Strip trailing optional query-string interpolations (e.g. `/qqmusic/likes${query}` or ternary ``/path${qs ? `?${qs}` : ''}``).
+      samplePath = samplePath.replace(/\$\{(?:query|qs|params|search|suffix)\b[^}]*\}?$/i, '');
+      samplePath = samplePath.replace(/\$\{[^}]*$/, '');
       // Replace template interpolations with safe sample segments matching route param types.
+      samplePath = samplePath.replace(/(\/(?:lyrics|netease\/(?:playlist|song)|queue|history|saved-queues)\/)\$\{[^}]+\}/g, '$142');
       samplePath = samplePath.replace(/\$\{[^}]+\}/g, (expr) => {
-        if (/id|track|song|item|page/i.test(expr) && !/mid|slug|hash|key|encode/i.test(expr)) {
+        if (/id|track|song|item|page/i.test(expr) && !/mid|slug|hash|key/i.test(expr)) {
           return '42';
         }
         return 'sample_1';
